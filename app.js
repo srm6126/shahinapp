@@ -2081,7 +2081,15 @@
       opening,
       users,
     };
-    $("#view").innerHTML = (views[page] || dashboard)();
+    try {
+      $("#view").innerHTML = (views[page] || dashboard)();
+    } catch (err) {
+      console.error("render failed", page, err);
+      $("#view").innerHTML =
+        '<div class="page"><div class="panel"><b>পেজ দেখানো যাচ্ছে না</b><p class="muted">' +
+        esc(String((err && err.message) || err)) +
+        "</p></div></div>";
+    }
     startBanner();
     $$(".bottom-nav button").forEach((b) =>
       b.classList.toggle("active", b.dataset.page === page),
