@@ -78,3 +78,25 @@
 - PIN ভুল হলে সার্ভার-সাইড rate limit নেই; PIN ৬–১২ সংখ্যার এবং গোপন রাখা জরুরি।
 - Cloud payload-এ Dealer PIN প্লেইন টেক্সটে থাকে, তাই লগইন করা যেকোনো ব্যবহারকারী প্রযুক্তিগতভাবে তা দেখতে পারে। ভিন্ন ভিন্ন শক্ত PIN ব্যবহার করুন।
 - এই সেটআপ Supabase-এর Free প্ল্যানে 충분; প্রজেক্ট pause হয়ে গেলে Dashboard থেকে Resume করতে হবে।
+
+---
+
+## 🔄 v10 আপডেট — একবারই চালাতে হবে (ডেটা মুছবে না)
+
+Cloud Sync ও নতুন ডিভাইসে মোবাইল+PIN লগইন ঠিক করতে `supabase/shahin_cloud_sync.sql` ফাইলটি
+আবার Supabase → **SQL Editor** এ পেস্ট করে **Run** করুন।
+
+এই স্ক্রিপ্ট শুধু নতুন/উন্নত Function যোগ করে (`create or replace`), কোনো টেবিল ড্রপ করে না,
+কোনো পুরোনো ডেটা মুছে না। এতে যোগ হয়:
+
+1. `shahin_cloud_login_account(p_mobile, p_pin)` — নতুন ডিভাইসে মোবাইল+PIN দিয়ে Admin/Dealer লগইন।
+   Cloud-এর অ্যাকাউন্ট দিয়েই যাচাই হয়, তাই Local ডেটা খালি থাকলেও সব দেখা যায়।
+2. `shahin_cloud_register(p_name, p_mobile, p_pin)` — নতুন Dealer আবেদন সরাসরি Cloud-এ Pending হিসেবে জমা হয়,
+   ফলে Admin অন্য ডিভাইসে লগইন করেও আবেদনটি দেখতে পান।
+3. Admin Settings থেকে PIN বদলালে Cloud-এর PIN hash নিজে থেকেই আপডেট হয়।
+
+চালানোর পর যাচাই: Supabase → **Database → Functions** এ তিনটি নাম দেখা যাবে —
+`shahin_cloud_login_account`, `shahin_cloud_register`, `shahin_cloud_login_pin`।
+
+> নতুন ফাংশন চালু না হওয়া পর্যন্ত অ্যাপ আগের `shahin_cloud_login_pin` দিয়েই কাজ করবে (Admin লগইন ঠিক থাকবে),
+> কিন্তু নতুন ডিভাইসে Dealer লগইন ও Dealer Registration Cloud-এ যাওয়ার জন্য অবশ্যই স্ক্রিপ্টটি একবার চালাতে হবে।

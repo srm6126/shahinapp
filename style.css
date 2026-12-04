@@ -2780,3 +2780,63 @@ img.hdr-logo, #hdrLogo, .topbar .brand img {
 @media (min-width: 700px) {
   .quick { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 }
+
+/* --- Premium Login page (mobile fixed) --- */
+.login-screen.v9-login {
+  min-height: 100dvh; width: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: calc(18px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 80% at 50% 0%, #eaf2ff 0%, #f7faff 45%, #eef4ff 100%);
+  overflow-y: auto; overflow-x: hidden; box-sizing: border-box;
+}
+.v9-card.login-card, .login-card.v9-card {
+  position: relative; width: min(430px, 100%); max-width: 100%;
+  background: rgba(255, 255, 255, .97); border: 1px solid #e2ebfb; border-radius: 26px;
+  padding: 22px 18px 18px; box-sizing: border-box;
+  box-shadow: 0 18px 44px #123a7a1f, 0 2px 6px #123a7a12;
+}
+.login-card h1, #loginAppName {
+  font-size: 25px; text-align: center; letter-spacing: .4px; margin: 0; color: #0b3fa8;
+}
+.login-card .login-tagline, #loginTagline {
+  text-align: center; color: #5e7195; font-size: 12.5px; margin: 3px 0 16px;
+}
+.v9-label { font-size: 12.5px; color: #29456f; font-weight: 700; margin: 10px 0 5px; display: block; }
+.v9-input {
+  display: flex; align-items: center; gap: 8px; background: #f5f8ff;
+  border: 1.5px solid #d9e4f7; border-radius: 14px; padding: 0 10px; height: 48px; box-sizing: border-box;
+}
+.v9-input:focus-within { border-color: #2f7bf6; background: #fff; box-shadow: 0 0 0 3px #2f7bf622; }
+.v9-input input {
+  flex: 1 1 auto; min-width: 0; border: 0; background: transparent;
+  font-size: 15px; height: 100%; outline: none; color: #0f2444;
+}
+.v9-input span { font-size: 15px; opacity: .85; }
+.pin-toggle { background: transparent; border: 0; font-size: 16px; padding: 4px; flex: 0 0 auto; }
+.v9-login-btn, #loginBtn {
+  width: 100%; height: 50px; margin-top: 16px; border: 0; border-radius: 15px;
+  background: linear-gradient(120deg, #2f7bf6, #0b3fa8) !important; color: #fff !important;
+  font-size: 16px; font-weight: 800; letter-spacing: .3px;
+  box-shadow: 0 10px 22px #1d4ed84d;
+}
+.v9-login-btn:active, #loginBtn:active { transform: translateY(1px); box-shadow: 0 5px 12px #1d4ed840; }
+.v9-login-btn:disabled, #loginBtn:disabled { opacity: .75; }
+.v9-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.v9-links .linkbtn {
+  margin: 0; width: 100%; padding: 9px 2px; font-size: 11.5px; font-weight: 700; color: #0b46c9;
+  background: #eef4ff; border: 1px solid #dbe7fb; border-radius: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.login-foot { margin-top: 14px; font-size: 11px; color: #7b8dab; text-align: center; }
+#loginMsg { min-height: 16px; }
+@media (max-width: 360px) {
+  .v9-card.login-card { padding: 18px 13px 14px; border-radius: 22px; }
+  .login-card h1, #loginAppName { font-size: 22px; }
+  .v9-links .linkbtn { font-size: 10.5px; }
+  .v9-input { height: 46px; }
+}
+@media (max-height: 700px) {
+  .login-screen.v9-login { justify-content: flex-start; }
+  .v9-mark { width: 68px; height: 68px; margin-bottom: 6px; }
+  .v9-mark img, #loginLogo { width: 56px !important; height: 56px !important; }
+}
