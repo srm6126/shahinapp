@@ -2058,6 +2058,21 @@
     render();
   }
   function render() {
+    try {
+      renderInner();
+    } catch (err) {
+      console.error("render failed", err);
+      const v = $("#view");
+      if (v)
+        v.innerHTML =
+          '<div class="page"><div class="panel"><b>রেন্ডার ত্রুটি</b><p class="muted">' +
+          esc(String((err && err.message) || err)) +
+          '</p><pre style="white-space:pre-wrap;font-size:10px">' +
+          esc(String((err && err.stack) || "")) +
+          "</pre></div></div>";
+    }
+  }
+  function renderInner() {
     if (!current) return;
     applyProductMaster();
     $("#appName").textContent = db.appName;
