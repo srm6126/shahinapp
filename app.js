@@ -225,7 +225,7 @@
       secondary: "#0b3fa8",
       bg: "#f4f7ff",
     },
-    adminMobile: "01700000000",
+    adminMobile: MASTER_ADMIN_MOBILE,
     users: {},
     quickActions: [
       { id: "qa_dsr", label: "DSR হিসাব", icon: "♟", go: "dsr", active: true, roles: ["admin", "dealer", "manager"] },
@@ -3124,7 +3124,7 @@
       db.users.u_admin = {
         id: "u_admin",
         name: (db.dealer && db.dealer.name) || "Admin",
-        mobile: db.adminMobile || "01700000000",
+        mobile: db.adminMobile || MASTER_ADMIN_MOBILE,
         pin: String(db.adminPin || MASTER_ADMIN_PIN),
         role: "admin",
         status: "active",
@@ -3149,14 +3149,14 @@
       db.users.u_admin = {
         id: "u_admin",
         name: "Admin",
-        mobile: db.adminMobile || "01700000000",
+        mobile: db.adminMobile || MASTER_ADMIN_MOBILE,
         pin: String(db.adminPin || MASTER_ADMIN_PIN),
         role: "admin",
         status: "active",
         createdAt: new Date().toISOString(),
       };
     }
-    db.adminMobile = db.adminMobile || (Object.values(db.users).find((u) => u.role === "admin") || {}).mobile || "01700000000";
+    db.adminMobile = db.adminMobile || (Object.values(db.users).find((u) => u.role === "admin") || {}).mobile || MASTER_ADMIN_MOBILE;
   }
 
   function v9MergePayload(next, raw) {
@@ -3182,7 +3182,7 @@
     next.alerts = Array.isArray(raw.alerts) ? raw.alerts : [];
     next.session = { ...base.session, ...(raw.session || {}) };
     next.users = raw.users && typeof raw.users === "object" ? raw.users : next.users || {};
-    next.adminMobile = raw.adminMobile || next.adminMobile || "01700000000";
+    next.adminMobile = raw.adminMobile || next.adminMobile || MASTER_ADMIN_MOBILE;
     return next;
   }
 
@@ -3239,7 +3239,7 @@
     const p = String(pin || "").trim();
     const users = Object.values(db.users || {});
     let u = users.find((x) => String(x.mobile || "").trim() === m && String(x.pin || "") === p);
-    if (!u && p === String(db.adminPin || MASTER_ADMIN_PIN) && (m === String(db.adminMobile) || m === "01700000000")) {
+    if (!u && p === String(db.adminPin || MASTER_ADMIN_PIN) && (m === String(db.adminMobile) || m === MASTER_ADMIN_MOBILE)) {
       u = users.find((x) => x.role === "admin") || null;
     }
     return u || null;
