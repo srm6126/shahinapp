@@ -1146,7 +1146,7 @@
       ["reports", "📊", "রিপোর্ট"],
       ["expenses", "▣", "খরচ"],
     ];
-    return `<div class="page dashboard-page premium-dash"><div class="dash-head"><div class="dash-hello"><small>স্বাগতম</small><h2>ড্যাশবোর্ড</h2></div><select id="dashMonth" class="mon-sel">${mo.map((k) => `<option value="${k}" ${k === dm ? "selected" : ""}>${lab(k)}</option>`).join("")}</select></div><div class="cards">${cards.map(([ic, l, v, c, g]) => `<button class="stat ${c}" data-go="${g}"><i>${ic}</i><span class="k">${l}</span><strong>${money(v)}</strong></button>`).join("")}</div><div class="quick-wrap"><div class="sec-title">দ্রুত কাজ</div><div class="quick">${acts.map(([g, ic, l]) => `<button data-go="${g}"><span>${ic}</span>${l}</button>`).join("")}</div></div>${bannerHtml()}<div class="progress target-card"><div class="target-top"><b>মাসিক ডিলার টার্গেট</b><em class="pgp">${pct.toFixed(0)}%</em></div><div class="pg3"><span>টার্গেট<br><b>${money(db.target)}</b></span><span>অর্জন<br><b>${money(m.sales)}</b></span><span>বাকি<br><b>${money(Math.max(0, db.target - m.sales))}</b></span></div><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
+    return `<div class="page dashboard-page premium-dash"><div class="dash-head"><div class="dash-hello"><small>স্বাগতম</small><h2>ড্যাশবোর্ড</h2></div><select id="dashMonth" class="mon-sel">${mo.map((k) => `<option value="${k}" ${k === dm ? "selected" : ""}>${lab(k)}</option>`).join("")}</select></div><div class="cards">${cards.map(([ic, l, v, c, g]) => `<button class="stat ${c}" data-go="${g}"><i>${ic}</i><span class="k">${l}</span><strong>${money(v)}</strong></button>`).join("")}</div><div class="quick-wrap"><div class="sec-title">দ্রুত কাজ</div><div class="quick">${acts.map(([g, ic, l], i) => `<button class="qa qa${i % 8}" data-go="${g}"><span>${ic}</span>${l}</button>`).join("")}</div></div>${bannerHtml()}<div class="progress target-card"><div class="target-top"><b>মাসিক ডিলার টার্গেট</b><em class="pgp">${pct.toFixed(0)}%</em></div><div class="pg3"><span>টার্গেট<br><b>${money(db.target)}</b></span><span>অর্জন<br><b>${money(m.sales)}</b></span><span>বাকি<br><b>${money(Math.max(0, db.target - m.sales))}</b></span></div><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
   }
   function dsr() {
     const ids = Object.keys(db.dsrs).filter((x) => db.dsrs[x].active !== false),
@@ -1197,14 +1197,20 @@
   }
   function stockLegacy() {
     const dsrIds = Object.keys(db.dsrs),
+      curDsr = window.stockDsr || dsrIds[0],
       list =
-        stockTab === "general"
-          ? db.products.map((p) => ({ p, qty: num(p.generalStock) }))
-          : db.products.map((p) => ({
+        stockTab === "company"
+          ? db.products.map((p) => ({
               p,
-              qty: num(db.dsrStocks[window.stockDsr || dsrIds[0]]?.[p.id]),
-            }));
-    return `<div class="page"><h2>স্টক</h2><div class="stock-tabs"><button class="${stockTab === "general" ? "selected" : ""}" data-stocktab="general">General Stock</button><button class="${stockTab === "dsr" ? "selected" : ""}" data-stocktab="dsr">DSR Stock</button></div>${stockTab === "dsr" ? `<div class="field"><label>DSR নির্বাচন</label><select id="stockDsr">${dsrIds.length ? dsrIds.map((id) => `<option value="${id}" ${id === (window.stockDsr || dsrIds[0]) ? "selected" : ""}>${esc(db.dsrs[id].name)}</option>`).join("") : '<option value="">Account থেকে DSR তৈরি করুন</option>'}</select></div>` : ""}<div class="cards"><div class="stat">মোট পণ্য<strong>${db.products.length}</strong></div><div class="stat">স্টক মূল্য<strong>${money(list.reduce((s, x) => s + x.qty * num(x.p.buy), 0))}</strong></div></div><div class="toolbar"><button class="btn success" data-go="intake">চালান / মাল গ্রহণ</button><button class="btn primary" data-go="distribution">DSR-কে মাল প্রদান</button></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>পরিমাণ</th><th>ক্রয়মূল্য</th><th>মোট মূল্য</th></tr></thead><tbody>${list.map((x, i) => `<tr><td>${i + 1}</td><td class="name">${esc(x.p.name)}</td><td>${esc(x.p.unit)}</td><td>${x.qty}</td><td>${money(x.p.buy)}</td><td>${money(x.qty * x.p.buy)}</td></tr>`).join("")}</tbody></table></div><div class="notice">অবিক্রীত ফেরত মাল সংশ্লিষ্ট DSR Stock-এই থাকবে; General Stock-এ স্বয়ংক্রিয়ভাবে ফেরত যাবে না।</div></div>`;
+              qty: num((db.companyStock || {})[p.id]),
+            }))
+          : stockTab === "dsr"
+            ? db.products.map((p) => ({
+                p,
+                qty: num(db.dsrStocks[curDsr]?.[p.id]),
+              }))
+            : db.products.map((p) => ({ p, qty: num(p.generalStock) }));
+    return `<div class="page"><h2>স্টক</h2><div class="stock-tabs"><button class="${stockTab === "general" ? "selected" : ""}" data-stocktab="general">General Stock</button><button class="${stockTab === "dsr" ? "selected" : ""}" data-stocktab="dsr">DSR Stock</button><button class="${stockTab === "company" ? "selected" : ""}" data-stocktab="company">Company Central</button></div>${stockTab === "dsr" ? `<div class="field"><label>DSR নির্বাচন</label><select id="stockDsr">${dsrIds.length ? dsrIds.map((id) => `<option value="${id}" ${id === curDsr ? "selected" : ""}>${esc(db.dsrs[id].name)}</option>`).join("") : '<option value="">Account থেকে DSR তৈরি করুন</option>'}</select></div>` : ""}<div class="cards"><div class="stat">মোট পণ্য<strong>${db.products.length}</strong></div><div class="stat">স্টক মূল্য<strong>${money(list.reduce((s, x) => s + x.qty * num(x.p.buy), 0))}</strong></div></div><div class="toolbar"><button class="btn success" data-go="intake">চালান / মাল গ্রহণ</button><button class="btn primary" data-go="distribution">DSR-কে মাল প্রদান</button></div><div class="table-wrap stock-wrap"><table class="stock-table"><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>পরিমাণ</th><th>মোট মূল্য</th></tr></thead><tbody>${list.length ? list.map((x, i) => `<tr><td>${i + 1}</td><td class="name">${esc(x.p.name)}</td><td>${esc(x.p.unit)}</td><td>${x.qty}</td><td>${money(x.qty * num(x.p.buy))}</td></tr>`).join("") : '<tr><td colspan="5">এই স্টকে কোনো পণ্য নেই</td></tr>'}</tbody></table></div><div class="notice">অবিক্রীত ফেরত মাল সংশ্লিষ্ট DSR Stock-এই থাকবে; General Stock-এ স্বয়ংক্রিয়ভাবে ফেরত যাবে না।</div></div>`;
   }
   function accountsLegacy() {
     if (current?.role !== "admin")
@@ -1783,15 +1789,33 @@
       b = s.banners || [];
     return `<label>ব্যানার চালু</label><select id="cfgBannerEnabled"><option value="true" ${s.bannerEnabled ? "selected" : ""}>ON</option><option value="false" ${!s.bannerEnabled ? "selected" : ""}>OFF</option></select><label>প্রতিটি ব্যানারের সময় (সেকেন্ড)</label><input id="cfgBannerSeconds" type="number" min="1" value="${num(s.bannerSeconds) || 5}"><label>ব্যানার ছবি আপলোড (সর্বোচ্চ ১০টি, এখন ${b.length}টি)</label><input id="bannerFiles" type="file" accept="image/*" multiple ${b.length >= 10 ? "disabled" : ""}>${b.map((x, i) => `<div class="bn-item"><img src="${x.img}" alt=""><input id="bt${i}" placeholder="লেখা" value="${esc(x.text || "")}"><input id="bl${i}" placeholder="লিংক (https://...)" value="${esc(x.link || "")}"><div class="row"><button class="btn" data-bmove="${i}">↑ আগে</button><button class="btn" data-bdown="${i}">↓ পরে</button><button class="btn danger" data-bdel="${i}">মুছুন</button></div></div>`).join("")}`;
   }
+  function bannerList() {
+    const s = db.settings || {};
+    const fromSettings =
+      s.bannerEnabled === false
+        ? []
+        : (s.banners || []).map((x) => ({
+            img: x.img,
+            text: x.text,
+            link: x.link,
+          }));
+    const fromBanners = (db.banners || [])
+      .filter((x) => x.active !== false)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((x) => ({ img: x.image, text: x.text, link: x.link }));
+    return fromSettings.concat(fromBanners).filter((x) => x.img || x.text);
+  }
   function bannerHtml() {
-    const s = db.settings,
-      b = s.bannerEnabled ? s.banners || [] : [];
-    if (!s.bannerEnabled) return "";
-    if (!b.length)
-      return `<div class="banner">${esc(s.bannerText || "")}<br><small>SHAHIN APP</small></div>`;
-    return `<div class="bn-wrap">${b
+    const s = db.settings || {};
+    if (s.bannerEnabled === false) return "";
+    const list = bannerList();
+    if (!list.length)
+      return `<div class="banner dash-banner">${esc(s.bannerText || "SHAHIN APP")}<br><small>Smart Business Solution</small></div>`;
+    return `<div class="bn-wrap dash-banner">${list
       .map((x, i) => {
-        const im = `<img src="${x.img}" alt="">${x.text ? `<span>${esc(x.text)}</span>` : ""}`;
+        const im = x.img
+          ? `<img src="${esc(x.img)}" alt="">`
+          : `<span>${esc(x.text || "")}</span>`;
         return `<div class="bn-slide ${i ? "" : "on"}">${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${im}</a>` : im}</div>`;
       })
       .join("")}</div>`;
@@ -3500,11 +3524,7 @@
   }
 
   function v9Banner() {
-    const list = (db.banners || []).filter((b) => b.active !== false).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-    if (!list.length) return "";
-    const first = list[0];
-    const inner = first.image ? '<img src="' + first.image + '" alt="banner">' : "<span>" + esc(first.text || db.settings.bannerText || "") + "</span>";
-    return '<div class="v9-banner">' + (first.link ? '<a href="' + esc(first.link) + '" target="_blank" rel="noopener">' + inner + "</a>" : inner) + "</div>";
+    return bannerHtml();
   }
 
   function dashboard() {
