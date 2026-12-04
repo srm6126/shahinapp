@@ -2907,3 +2907,40 @@ img.hdr-logo, #hdrLogo, .topbar .brand img {
   .v11-login #loginAppName{font-size:23px}
   .v11-welcome b{font-size:17px}
 }
+
+/* ===== v12: stock tabs, compact tables, dashboard polish ===== */
+html, body { overflow-x: hidden; max-width: 100%; }
+.brand-txt { min-width: 0; }
+.brand b, .brand small { white-space: nowrap; display: block; }
+.stock-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.stock-tabs button { font-size: 11px; padding: 9px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stock-tabs button.selected { background: linear-gradient(160deg, #2f7cf6, #0b47b8); color: #fff; }
+.stock-wrap { overflow-x: hidden; }
+.stock-table { min-width: 0 !important; width: 100%; table-layout: fixed; font-size: 11.5px; }
+.stock-table th, .stock-table td { padding: 5px 3px; overflow-wrap: anywhere; }
+.stock-table th:nth-child(1), .stock-table td:nth-child(1) { width: 24px; }
+.stock-table th:nth-child(3), .stock-table td:nth-child(3) { width: 42px; }
+.stock-table th:nth-child(4), .stock-table td:nth-child(4) { width: 54px; }
+.stock-table th:nth-child(5), .stock-table td:nth-child(5) { width: 82px; }
+.stock-table td.name { text-align: left; font-weight: 600; }
+.dash-banner { margin: 8px 0; border-radius: 16px; overflow: hidden; }
+.dash-banner .bn-slide { position: relative; display: none; }
+.dash-banner .bn-slide.on { display: block; }
+.dash-banner .bn-slide img { width: 100%; height: 126px; object-fit: cover; display: block; }
+.dash-banner.banner { padding: 15px 12px; font-size: 16px; }
+.quick .qa { background: linear-gradient(160deg, var(--qa-a, #3b82f6), var(--qa-b, #1d4ed8)) !important; color: #fff !important; border: 0 !important; }
+.quick .qa span { color: #fff; }
+.quick .qa0 { --qa-a: #60a5fa; --qa-b: #2563eb; }
+.quick .qa1 { --qa-a: #34d399; --qa-b: #059669; }
+.quick .qa2 { --qa-a: #fbbf24; --qa-b: #d97706; }
+.quick .qa3 { --qa-a: #a78bfa; --qa-b: #7c3aed; }
+.quick .qa4 { --qa-a: #22d3ee; --qa-b: #0891b2; }
+.quick .qa5 { --qa-a: #f472b6; --qa-b: #db2777; }
+.quick .qa6 { --qa-a: #fb923c; --qa-b: #ea580c; }
+.quick .qa7 { --qa-a: #4ade80; --qa-b: #16a34a; }
+@media (max-width: 600px) {
+  .table-wrap { overflow-x: hidden; }
+  .table-wrap table:not(.dsr-table) { min-width: 0; table-layout: fixed; font-size: 11px; }
+  .table-wrap table:not(.dsr-table) td, .table-wrap table:not(.dsr-table) th { padding: 5px 3px; overflow-wrap: anywhere; }
+  .page { padding: 8px; }
+}
