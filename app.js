@@ -1,174 +1,2892 @@
-(()=>{'use strict';
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const money=n=>'৳ '+(Number(n)||0).toLocaleString('en-BD',{minimumFractionDigits:2,maximumFractionDigits:2});
-const num=v=>Math.max(0,Number(v)||0), today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KEY='shahin_app_data_v2',AUTH='shahin_app_auth_v2',UNITS=['পাতা','পিস','কার্টুন','লিটার','গ্রাম','মিলি'];
-const PRODUCT_MASTER=[
-['স্লাইস ব্রেড','পাতা'],['স্লাইস কেক','পাতা'],['ক্রিম বান','পাতা'],['ফ্রেশ বান','পাতা'],
-['স্যান্ডউইচ ব্রেড – ৩০০ গ্রাম','পিস'],['মিল্ক ব্রেড – ৩০০ গ্রাম','পিস'],['হোয়াইট ব্রেড – ৪০০ গ্রাম','পিস'],
-['হানি লাভ','পিস'],['বাটার বান','পাতা'],['মালাই কেক','পাতা'],['জেলি বান – ৫ টাকা','পাতা'],
-['সফট কেক','পাতা'],['ঘি টোস্ট','পিস'],['ফ্যামিলি চকোলেট কেক','পিস'],['ফ্যামিলি ভ্যানিলা কেক','পিস'],
-['ড্রাই কেক','পাতা'],['পটাটোজ – ৫ টাকা','পাতা'],['চকো ফিল','পিস'],['চকলেট কোটেড','পিস'],
-['পাইনাপেল – ৫ টাকা','পাতা'],['এনার্জি বিস্কুট – ৫ টাকা','পাতা'],['এনার্জি বিস্কুট – ১০ টাকা','পিস'],
-['লেক্সাস বিস্কুট – ৫ টাকা','পিস'],['লেক্সাস বিস্কুট','পিস'],['মামা বিস্কুট','পিস']
-];
-const seedNames=PRODUCT_MASTER.map(p=>p[0]);
-const PRODUCT_ALIASES={'স্যাণ্ডউইচ ব্রেড – ৩০০ গ্রাম':'স্যান্ডউইচ ব্রেড – ৩০০ গ্রাম','মিক্স ব্রেড – ৩০০ গ্রাম':'মিল্ক ব্রেড – ৩০০ গ্রাম','হানি লাড্ডু':'হানি লাভ','তেলিল বান – ৫ টাকা':'জেলি বান – ৫ টাকা','পাউটিজ':'পটাটোজ – ৫ টাকা','চকলেট কোটেট':'চকলেট কোটেড','পাইনাপেল':'পাইনাপেল – ৫ টাকা','লেমন বিস্কুট – ৫ টাকা':'লেক্সাস বিস্কুট – ৫ টাকা'};
-function pmNorm(v){return String(v||'').replace(/[–—−]/g,'-').replace(/s+/g,' ').trim()}
-function applyProductMaster(){
-  if(!db||!Array.isArray(db.products))return false;
-  const firstRun=!db.pmApplied;
-  let changed=false;const used=new Set();
-  const byName=new Map();db.products.forEach(p=>{if(p&&p.name)byName.set(pmNorm(p.name),p)});
-  PRODUCT_MASTER.forEach(([name,unit],i)=>{
-    const keys=[pmNorm(name)];
-    Object.keys(PRODUCT_ALIASES).forEach(old=>{if(pmNorm(PRODUCT_ALIASES[old])===pmNorm(name))keys.push(pmNorm(old))});
-    let hit=null;
-    for(const k of keys){const c=byName.get(k);if(c&&!used.has(c)){hit=c;break}}
-    if(!hit){
-      const maxId=db.products.reduce((m,p)=>Math.max(m,Number(p.id)||0),0);
-      const np={id:maxId+1,name,unit,buy:0,sell:0,generalStock:0,active:true,order:i+1};
-      db.products.push(np);byName.set(pmNorm(name),np);used.add(np);changed=true;return;
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s),
+    $$ = (s) => [...document.querySelectorAll(s)];
+  const money = (n) =>
+    "৳ " +
+    (Number(n) || 0).toLocaleString("en-BD", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  const num = (v) => Math.max(0, Number(v) || 0),
+    today = () => {
+      const d = new Date();
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+    };
+  const esc = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const KEY = "shahin_app_data_v2",
+    AUTH = "shahin_app_auth_v2",
+    UNITS = ["পাতা", "পিস", "কার্টুন", "লিটার", "গ্রাম", "মিলি"];
+  const PRODUCT_MASTER = [
+    ["স্লাইস ব্রেড", "পাতা"],
+    ["স্লাইস কেক", "পাতা"],
+    ["ক্রিম বান", "পাতা"],
+    ["ফ্রেশ বান", "পাতা"],
+    ["স্যান্ডউইচ ব্রেড – ৩০০ গ্রাম", "পিস"],
+    ["মিল্ক ব্রেড – ৩০০ গ্রাম", "পিস"],
+    ["হোয়াইট ব্রেড – ৪০০ গ্রাম", "পিস"],
+    ["হানি লাভ", "পিস"],
+    ["বাটার বান", "পাতা"],
+    ["মালাই কেক", "পাতা"],
+    ["জেলি বান – ৫ টাকা", "পাতা"],
+    ["সফট কেক", "পাতা"],
+    ["ঘি টোস্ট", "পিস"],
+    ["ফ্যামিলি চকোলেট কেক", "পিস"],
+    ["ফ্যামিলি ভ্যানিলা কেক", "পিস"],
+    ["ড্রাই কেক", "পাতা"],
+    ["পটাটোজ – ৫ টাকা", "পাতা"],
+    ["চকো ফিল", "পিস"],
+    ["চকলেট কোটেড", "পিস"],
+    ["পাইনাপেল – ৫ টাকা", "পাতা"],
+    ["এনার্জি বিস্কুট – ৫ টাকা", "পাতা"],
+    ["এনার্জি বিস্কুট – ১০ টাকা", "পিস"],
+    ["লেক্সাস বিস্কুট – ৫ টাকা", "পিস"],
+    ["লেক্সাস বিস্কুট", "পিস"],
+    ["মামা বিস্কুট", "পিস"],
+  ];
+  const seedNames = PRODUCT_MASTER.map((p) => p[0]);
+  const PRODUCT_ALIASES = {
+    "স্যাণ্ডউইচ ব্রেড – ৩০০ গ্রাম": "স্যান্ডউইচ ব্রেড – ৩০০ গ্রাম",
+    "মিক্স ব্রেড – ৩০০ গ্রাম": "মিল্ক ব্রেড – ৩০০ গ্রাম",
+    "হানি লাড্ডু": "হানি লাভ",
+    "তেলিল বান – ৫ টাকা": "জেলি বান – ৫ টাকা",
+    পাউটিজ: "পটাটোজ – ৫ টাকা",
+    "চকলেট কোটেট": "চকলেট কোটেড",
+    পাইনাপেল: "পাইনাপেল – ৫ টাকা",
+    "লেমন বিস্কুট – ৫ টাকা": "লেক্সাস বিস্কুট – ৫ টাকা",
+  };
+  function pmNorm(v) {
+    return String(v || "")
+      .replace(/[–—−]/g, "-")
+      .replace(/s+/g, " ")
+      .trim();
+  }
+  function applyProductMaster() {
+    if (!db || !Array.isArray(db.products)) return false;
+    const firstRun = !db.pmApplied;
+    let changed = false;
+    const used = new Set();
+    const byName = new Map();
+    db.products.forEach((p) => {
+      if (p && p.name) byName.set(pmNorm(p.name), p);
+    });
+    PRODUCT_MASTER.forEach(([name, unit], i) => {
+      const keys = [pmNorm(name)];
+      Object.keys(PRODUCT_ALIASES).forEach((old) => {
+        if (pmNorm(PRODUCT_ALIASES[old]) === pmNorm(name))
+          keys.push(pmNorm(old));
+      });
+      let hit = null;
+      for (const k of keys) {
+        const c = byName.get(k);
+        if (c && !used.has(c)) {
+          hit = c;
+          break;
+        }
+      }
+      if (!hit) {
+        const maxId = db.products.reduce(
+          (m, p) => Math.max(m, Number(p.id) || 0),
+          0,
+        );
+        const np = {
+          id: maxId + 1,
+          name,
+          unit,
+          buy: 0,
+          sell: 0,
+          generalStock: 0,
+          active: true,
+          order: i + 1,
+        };
+        db.products.push(np);
+        byName.set(pmNorm(name), np);
+        used.add(np);
+        changed = true;
+        return;
+      }
+      used.add(hit);
+      if (hit.name !== name) {
+        hit.name = name;
+        changed = true;
+      }
+      if (hit.unit !== unit) {
+        hit.unit = unit;
+        changed = true;
+      }
+      if (Number(hit.order) !== i + 1) {
+        hit.order = i + 1;
+        changed = true;
+      }
+      if (hit.active === false) {
+        hit.active = true;
+        changed = true;
+      }
+      if (hit.legacy) {
+        delete hit.legacy;
+        changed = true;
+      }
+      if (firstRun && (Number(hit.buy) !== 0 || Number(hit.sell) !== 0)) {
+        if (!hit._rateBackup)
+          hit._rateBackup = {
+            buy: Number(hit.buy) || 0,
+            sell: Number(hit.sell) || 0,
+          };
+        hit.buy = 0;
+        hit.sell = 0;
+        changed = true;
+      }
+    });
+    db.products.forEach((p, idx) => {
+      if (!used.has(p)) {
+        if (!p.legacy) {
+          p.legacy = true;
+          changed = true;
+        }
+        if (p.active !== false) {
+          p.active = false;
+          changed = true;
+        }
+        if (!p.order || Number(p.order) < 1000) {
+          p.order = 1000 + idx;
+          changed = true;
+        }
+      }
+    });
+    if (firstRun) {
+      db.pmApplied = 1;
+      changed = true;
     }
-    used.add(hit);
-    if(hit.name!==name){hit.name=name;changed=true}
-    if(hit.unit!==unit){hit.unit=unit;changed=true}
-    if(Number(hit.order)!==i+1){hit.order=i+1;changed=true}
-    if(hit.active===false){hit.active=true;changed=true}
-    if(hit.legacy){delete hit.legacy;changed=true}
-    if(firstRun&&(Number(hit.buy)!==0||Number(hit.sell)!==0)){
-      if(!hit._rateBackup)hit._rateBackup={buy:Number(hit.buy)||0,sell:Number(hit.sell)||0};
-      hit.buy=0;hit.sell=0;changed=true;
+    if (changed) {
+      try {
+        save();
+      } catch (e) {}
     }
+    return changed;
+  }
+  const MASTER_ADMIN_PIN = "612600";
+  const fresh = () => ({
+    version: 2,
+    setup: true,
+    adminPin: MASTER_ADMIN_PIN,
+    appName: "SHAHIN APP",
+    slogan: "Smart Business Solution",
+    dealer: { name: "", area: "", pin: "" },
+    dealers: {},
+    products: PRODUCT_MASTER.map(([name, unit], i) => ({
+      id: i + 1,
+      name,
+      unit,
+      buy: 0,
+      sell: 0,
+      generalStock: 0,
+      active: true,
+      order: i + 1,
+    })),
+    dsrs: {},
+    dsrStocks: {},
+    entries: {},
+    expenses: [],
+    receipts: [],
+    target: 0,
+    permissions: {
+      view: true,
+      edit: true,
+      dsrView: true,
+      dsrEdit: true,
+      products: true,
+      stock: true,
+      expenses: true,
+      reports: true,
+      accounts: true,
+    },
+    companyReceivable: 0,
+    companyLedger: [],
+    banners: [],
+    settings: {
+      reportTitle: "DSR Daily Statement",
+      reportSubtitle: "",
+      reportCompany: "আবরার ট্রেডিং কর্পোরেশন",
+      signatureName: "SHAHIN",
+      signatureImage: "",
+      reportLogo: "",
+      bannerText: "আপনার ব্যবসা আরও সহজ ও স্মার্ট করুন",
+      bannerEnabled: true,
+      reportColumns: true,
+      notifications: true,
+      scannerEnabled: true,
+      aiNote: "স্থানীয় হিসাবভিত্তিক সহায়তা",
+      currency: "৳",
+      theme: "blue",
+    },
   });
-  db.products.forEach((p,idx)=>{if(!used.has(p)){
-    if(!p.legacy){p.legacy=true;changed=true}
-    if(p.active!==false){p.active=false;changed=true}
-    if(!p.order||Number(p.order)<1000){p.order=1000+idx;changed=true}
-  }});
-  if(firstRun){db.pmApplied=1;changed=true}
-  if(changed){try{save()}catch(e){}}
-  return changed;
-}
-const MASTER_ADMIN_PIN='612600';
-const fresh=()=>({version:2,setup:true,adminPin:MASTER_ADMIN_PIN,appName:'SHAHIN APP',slogan:'Smart Business Solution',dealer:{name:'',area:'',pin:''},dealers:{},products:PRODUCT_MASTER.map(([name,unit],i)=>({id:i+1,name,unit,buy:0,sell:0,generalStock:0,active:true,order:i+1})),dsrs:{},dsrStocks:{},entries:{},expenses:[],receipts:[],target:0,permissions:{view:true,edit:true,dsrView:true,dsrEdit:true,products:true,stock:true,expenses:true,reports:true,accounts:true},companyReceivable:0,companyLedger:[],banners:[],settings:{reportTitle:'DSR Daily Statement',reportSubtitle:'',reportCompany:'আবরার ট্রেডিং কর্পোরেশন',signatureName:'SHAHIN',signatureImage:'',reportLogo:'',bannerText:'আপনার ব্যবসা আরও সহজ ও স্মার্ট করুন',bannerEnabled:true,reportColumns:true,notifications:true,scannerEnabled:true,aiNote:'স্থানীয় হিসাবভিত্তিক সহায়তা',currency:'৳',theme:'blue'}});
-let db=fresh(),current=null,page='dashboard',selectedDsr='',selectedDate=today(),stockTab='general',reportType='dsr',reportFrom=today().slice(0,8)+'01',reportTo=today();
-try{const raw=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('shahin_app_data_v1')||'null');if(raw){db={...fresh(),...raw};db.settings={...fresh().settings,...(raw.settings||{})};db.permissions={...fresh().permissions,...(raw.permissions||{})};db.dsrStocks=db.dsrStocks||{};db.dsrs=Array.isArray(db.dsrs)?Object.fromEntries(db.dsrs.map((d,i)=>[d.id||('legacy_dsr_'+i),d])):(db.dsrs||{});db.dealers=db.dealers||{};if(!Object.keys(db.dealers).length&&(db.dealer?.pin||raw.dealerPin)){const oldD={name:db.dealer?.name||raw.dealerName||'Dealer',area:db.dealer?.area||raw.dealerArea||'',pin:db.dealer?.pin||raw.dealerPin};db.dealers.dealer_legacy=oldD;}db.entries=db.entries||{};db.companyLedger=Array.isArray(db.companyLedger)?db.companyLedger:[];db.products=(db.products||[]).map(p=>({...p,generalStock:p.generalStock??p.stock??0,unit:UNITS.includes(p.unit)?p.unit:'পিস'}));if(raw.dealerPin&&!db.dealer.pin)db.dealer.pin=raw.dealerPin;if(raw.dealerName&&!db.dealer.name)db.dealer.name=raw.dealerName;}}catch{}
-applyProductMaster();
-const LOCAL_MIGRATION_KEY='shahin_precloud_admin_snapshot_v1';
-function migrationSnapshot(){try{return JSON.parse(localStorage.getItem(LOCAL_MIGRATION_KEY)||'null')}catch{return null}}
-function saveMigrationSnapshot(force=false){try{if(force||!migrationSnapshot()){localStorage.setItem(LOCAL_MIGRATION_KEY,JSON.stringify({savedAt:new Date().toISOString(),data:db}))}}catch(e){console.warn('Local migration snapshot could not be saved:',e.message)}}
-function migrationCounts(data){return {products:Array.isArray(data?.products)?data.products.length:0,dsrs:Object.keys(data?.dsrs||{}).length,entries:Object.keys(data?.entries||{}).length,expenses:Array.isArray(data?.expenses)?data.expenses.length:0,banners:Array.isArray(data?.banners)?data.banners.length:(data?.settings?.banners||[]).length}}
-function downloadJson(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}
-function normalizeCloudData(payload){const raw=payload||{};const next={...fresh(),...raw};next.settings={...fresh().settings,...(raw.settings||{})};next.permissions={...fresh().permissions,...(raw.permissions||{})};next.dealers=raw.dealers||{};next.dsrs=Array.isArray(raw.dsrs)?Object.fromEntries(raw.dsrs.map((d,i)=>[d.id||('legacy_dsr_'+i),d])):(raw.dsrs||{});next.dsrStocks=raw.dsrStocks||{};next.entries=raw.entries||{};next.expenses=Array.isArray(raw.expenses)?raw.expenses:[];next.receipts=Array.isArray(raw.receipts)?raw.receipts:[];next.companyLedger=Array.isArray(raw.companyLedger)?raw.companyLedger:[];next.products=Array.isArray(raw.products)?raw.products:fresh().products;next.banners=Array.isArray(raw.banners)?raw.banners:[];return next}
-async function migrateLocalAdminDataToCloud(){if(current?.role!=='admin'||cloudRole!=='admin'||!cloudToken)throw Error('প্রথমে Cloud PIN দিয়ে Admin হিসেবে লগইন করুন');const snap=migrationSnapshot();if(!snap?.data)throw Error('এই ডিভাইসের পুরোনো Local Data Snapshot পাওয়া যায়নি');const counts=migrationCounts(snap.data);if(!confirm(`এই ডিভাইসের আগের Local Admin Data Cloud-এর বর্তমান ডেটা প্রতিস্থাপন করবে।\n\nপণ্য: ${counts.products}\nDSR: ${counts.dsrs}\nহিসাব Entry: ${counts.entries}\nখরচ: ${counts.expenses}\nব্যানার: ${counts.banners}\n\nআগে বর্তমান Cloud ডেটার Backup ডাউনলোড হবে। তারপর Local Data Cloud-এ আপলোড হবে। চালাবেন?`))return;downloadJson(db,'shahin-cloud-before-local-migration-'+today()+'.json');db=normalizeCloudData(snap.data);localStorage.setItem(KEY,JSON.stringify(db));clearTimeout(cloudPushTimer);cloudDirty=true;cloudChangeSeq++;await cloudPushNow();alert('এই ডিভাইসের পুরোনো Admin Data Cloud-এ আপলোড হয়েছে। অন্য ডিভাইসে একই PIN দিয়ে আবার লগইন করুন।');render()}
-let cloudCfg={url:'https://nppcwqqdmueztxhkegkj.supabase.co',key:'sb_publishable_OUF_WxngGHnhfkvl0IBIhg_3jfrQFy2'},cloudToken='',cloudRole='',cloudRevision=0,cloudUpdatedAt='',cloudPulling=false,cloudWriting=false,cloudDirty=false,cloudChangeSeq=0,cloudPushTimer=null,cloudPollTimer=null;
-try{cloudCfg={...cloudCfg,...JSON.parse(localStorage.getItem('shahin_cloud_config')||'{}')}}catch{}
-function cleanCloudUrl(v){return String(v||'').trim().replace(/\/$/,'')}
-async function cloudRpc(name,args={}){if(!cloudCfg.url||!cloudCfg.key)throw Error('Cloud URL ও Publishable/anon key সেট করা হয়নি');const r=await fetch(cleanCloudUrl(cloudCfg.url)+'/rest/v1/rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json','apikey':cloudCfg.key,'Authorization':'Bearer '+cloudCfg.key},body:JSON.stringify(args)});const t=await r.text();let d;try{d=JSON.parse(t)}catch{d=t}if(!r.ok)throw Error(d?.message||d?.hint||('HTTP '+r.status));return d}
-function cloudSetConfig(url,key){cloudCfg={url:cleanCloudUrl(url),key:String(key||'').trim()};localStorage.setItem('shahin_cloud_config',JSON.stringify(cloudCfg))}
-function cloudStartPolling(){clearInterval(cloudPollTimer);if(!cloudToken)return;cloudPollTimer=setInterval(()=>cloudPull(false),2500)}
-async function cloudPull(force=false){if(!cloudToken||cloudPulling||cloudWriting||document.hidden)return;if(cloudDirty&&!force)return;const pullSeq=cloudChangeSeq;cloudPulling=true;try{const d=await cloudRpc('shahin_cloud_read',{p_token:cloudToken});if(d?.payload&&Number(d.revision)>cloudRevision&&pullSeq===cloudChangeSeq&&!cloudDirty){db=normalizeCloudData(d.payload);localStorage.setItem(KEY,JSON.stringify(db));cloudRevision=Number(d.revision);cloudUpdatedAt=d.updated_at||'';cloudDirty=false;if(current)render()}}catch(e){console.warn('Cloud pull:',e.message);const el=$('#cloudStatus');if(el)el.textContent='Cloud read error: '+e.message}finally{cloudPulling=false}}
-async function cloudPush(){if(!cloudToken)return;if(cloudPulling||cloudWriting){scheduleCloudPush();return}cloudWriting=true;const seq=cloudChangeSeq;try{const d=await cloudRpc('shahin_cloud_write',{p_token:cloudToken,p_payload:db});cloudRevision=Number(d?.revision||cloudRevision);cloudUpdatedAt=d?.updated_at||cloudUpdatedAt;if(seq===cloudChangeSeq)cloudDirty=false;const el=$('#cloudStatus');if(el)el.textContent='সিঙ্ক সম্পন্ন · Revision '+cloudRevision+' · '+(cloudUpdatedAt||'')}catch(e){console.warn('Cloud push:',e.message);const el=$('#cloudStatus');if(el)el.textContent='Cloud sync error: '+e.message}finally{cloudWriting=false;if(cloudDirty)scheduleCloudPush()}}
-function scheduleCloudPush(){if(!cloudToken)return;cloudDirty=true;cloudChangeSeq++;clearTimeout(cloudPushTimer);cloudPushTimer=setTimeout(cloudPush,500)}
-async function cloudPushNow(){if(!cloudToken||cloudRole!=='admin')throw Error('Dealer Account অন্য ডিভাইসে চালু করতে Admin-কে Cloud Login করতে হবে');clearTimeout(cloudPushTimer);cloudDirty=true;cloudChangeSeq++;for(let attempt=0;attempt<12;attempt++){if(!cloudPulling&&!cloudWriting){await cloudPush();if(!cloudDirty)return}await new Promise(resolve=>setTimeout(resolve,300))}throw Error('Cloud upload নিশ্চিত করা যায়নি। ইন্টারনেট ও Cloud Sync পরীক্ষা করে আবার চেষ্টা করুন')}
-async function syncDealerMutation(action){try{await cloudPushNow();alert(action+' এবং Cloud-এ সংরক্ষণ সম্পন্ন হয়েছে। এখন অন্য ডিভাইসে Dealer PIN দিয়ে লগইন করা যাবে।');return true}catch(e){alert(action+' এই ডিভাইসে সংরক্ষিত হয়েছে, কিন্তু Cloud-এ পাঠানো যায়নি। Admin Cloud Login, ইন্টারনেট ও Cloud Sync পরীক্ষা করে Settings থেকে “এখনই Cloud-এ আপলোড” চাপুন।\n\nকারণ: '+e.message);return false}}
-async function cloudPullNow(){if(!cloudToken)throw Error('আগে PIN দিয়ে Cloud Login করুন');if(cloudDirty&&!confirm('এই ডিভাইসে সেভ না হওয়া পরিবর্তন Cloud থেকে নামালে বাদ যাবে। চালিয়ে যাবেন?'))return;cloudDirty=false;await cloudPull(true)}
-async function cloudBootstrap(){const pin=$('#loginPin')?.value||MASTER_ADMIN_PIN;if(!/^\d{6,12}$/.test(pin))throw Error('Admin PIN দিন (৬–১২ সংখ্যা)');const d=await cloudRpc('shahin_cloud_bootstrap',{p_pin:pin,p_payload:db});if(!d?.token)throw Error(d?.message||'Cloud initialize হয়নি');cloudToken=d.token;cloudRole='admin';cloudDirty=false;sessionStorage.setItem('shahin_cloud_token',cloudToken);cloudRevision=Number(d.revision||1);saveAuth({role:'admin',cloud:true});cloudStartPolling();return d}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));if(!cloudToken)saveMigrationSnapshot(true);scheduleCloudPush();return true}catch(e){alert('ডেটা সংরক্ষণ করা যায়নি। Browser Storage পূর্ণ হতে পারে। ব্যাকআপ নিন বা ব্যানারের ছবি ছোট করুন।');return false}}const IDLE_LIMIT=30*60*1000;
-function getAuth(){try{const a=JSON.parse(sessionStorage.getItem(AUTH)||'null');if(!a)return null;const last=Number(a.lastActivity||0);if(!last||Date.now()-last>=IDLE_LIMIT){sessionStorage.removeItem(AUTH);return null}return a}catch{return null}}
-function saveAuth(a){a.lastActivity=Date.now();current=a;sessionStorage.setItem(AUTH,JSON.stringify(a))}
-function touchSession(){if(!current)return;current.lastActivity=Date.now();sessionStorage.setItem(AUTH,JSON.stringify(current))}
-function checkSession(){if(!current)return;const a=getAuth();if(!a){current=null;$('#app').classList.add('hidden');$('#login').classList.remove('hidden');$('#loginPin').value='';$('#loginMsg').textContent='নিরাপত্তার কারণে ৩০ মিনিট নিষ্ক্রিয় থাকায় লগআউট হয়েছে।';loginMode();return}current=a}
-try{cloudToken=sessionStorage.getItem('shahin_cloud_token')||''}catch{}
-let pageHistory=[];
-function go(p){if(p==='logout'){sessionStorage.removeItem(AUTH);current=null;page='dashboard';pageHistory=[];history.replaceState({shahin:true,page:'dashboard'},'','#home');$('#app').classList.add('hidden');$('#login').classList.remove('hidden');$('#loginPin').value='';$('#loginMsg').textContent='';loginMode();return}if(['intake','distribution'].includes(p)&&current?.role!=='admin'){alert('মাল গ্রহণ ও DSR-কে মাল প্রদান শুধু Admin করতে পারবেন');return}if(p==='dsr'&&current?.role!=='admin'&&!db.permissions.dsrView){alert('আপনার DSR Statement দেখার অনুমতি নেই');return}if(p==='settings'&&current?.role!=='admin'){alert('শুধু Admin Settings ব্যবহার করতে পারবেন।');return}if(p==='accounts'&&current?.role!=='admin'&&!db.permissions.accounts){alert('অ্যাকাউন্ট দেখার অনুমতি নেই');return}if(p==='products'&&current?.role!=='admin'&&!db.permissions.products){alert('পণ্য দেখার অনুমতি নেই');return}if(p==='stock'&&current?.role!=='admin'&&!db.permissions.stock){alert('স্টক দেখার অনুমতি নেই');return}if(p==='expenses'&&current?.role!=='admin'&&!db.permissions.expenses){alert('খরচ দেখার অনুমতি নেই');return}if(p==='reports'&&current?.role!=='admin'&&!db.permissions.reports){alert('রিপোর্ট দেখার অনুমতি নেই');return}if(page!==p){pageHistory.push(page);history.pushState({shahin:true,page:p},'','#'+encodeURIComponent(p))}page=p;render()}
-async function login(){const pin=$('#loginPin').value.trim(),msg=$('#loginMsg');if(!/^\d{6,12}$/.test(pin)){msg.textContent='৬–১২ সংখ্যার PIN লিখুন।';return}if(cloudCfg.url&&cloudCfg.key){if(pin===MASTER_ADMIN_PIN)saveMigrationSnapshot();msg.textContent='Cloud থেকে PIN যাচাই হচ্ছে…';try{const d=await cloudRpc('shahin_cloud_login_pin',{p_pin:pin});if(!d?.token||!['admin','dealer'].includes(d.role))throw Error(d?.message||'PIN সঠিক নয়');const role=d.role;cloudToken=d.token;cloudRole=role;cloudDirty=false;sessionStorage.setItem('shahin_cloud_token',cloudToken);cloudRevision=Number(d.revision||0);const state=await cloudRpc('shahin_cloud_read',{p_token:cloudToken});if(state?.payload){db=normalizeCloudData(state.payload);localStorage.setItem(KEY,JSON.stringify(db));cloudRevision=Number(state.revision||cloudRevision)}saveAuth({role,cloud:true});showApp();cloudStartPolling();return}catch(e){if(pin===MASTER_ADMIN_PIN){cloudToken='';cloudRole='';sessionStorage.removeItem('shahin_cloud_token');const cloudProblem=/CLOUD_NOT_INITIALIZED|Could not find the function|does not exist|PGRST202|schema cache|PIN incorrect|account not found/i.test(e.message);msg.textContent=cloudProblem?'প্রথম Cloud setup বাকি বা Cloud Login প্রস্তুত নয়। Admin Local Mode চালু হয়েছে—Settings → Cloud Sync থেকে Initialize করুন।':'Cloud সংযোগ পাওয়া যায়নি। Admin Local Mode চালু হয়েছে; Cloud Sync পরে Settings থেকে চালু করুন।';saveAuth({role:'admin'});showApp();return}msg.textContent='PIN Login ব্যর্থ: '+e.message;return}}if(pin===MASTER_ADMIN_PIN||pin===db.adminPin){saveAuth({role:'admin'});showApp();return}const found=Object.entries(db.dealers||{}).find(([,d])=>d.pin===pin)||((db.dealer?.pin===pin)?['dealer_legacy',db.dealer]:null);if(found){saveAuth({role:'dealer',dealerId:found[0],dealerName:found[1].name});showApp()}else msg.textContent='PIN সঠিক নয় অথবা Dealer Account Cloud-এ তৈরি হয়নি।'}
-$('#loginBtn').onclick=login;$('#loginPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()});function loginMode(){$('#setupBox').classList.add('hidden');$('#loginBox').classList.remove('hidden');$('#setupNote').classList.add('hidden')}
-$('#setupBtn').onclick=()=>{const p=$('#newPin').value.trim(),q=$('#newPin2').value.trim(),m=$('#loginMsg');if(!/^\d{6,12}$/.test(p)){m.textContent='PIN ৬ থেকে ১২টি সংখ্যা হতে হবে।';return}if(p!==q){m.textContent='দুই PIN মিলছে না।';return}db.adminPin=p;db.setup=true;audit('Admin PIN তৈরি');save();m.textContent='';saveAuth({role:'admin'});showApp()};
-loginMode();
-history.replaceState({shahin:true,page:'dashboard'},'','#home');
-history.pushState({shahin:true,guard:true,page:'dashboard'},'','#app');
-window.addEventListener('popstate',()=>{if(!current){history.pushState({shahin:true,guard:true,page:'dashboard'},'','#app');return}if(pageHistory.length){page=pageHistory.pop();render()}else{page='dashboard';render()}history.pushState({shahin:true,guard:true,page},'','#app')});
-['pointerdown','keydown','touchstart','click','input','change','scroll'].forEach(ev=>document.addEventListener(ev,()=>{if(!document.hidden)touchSession()},{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(document.hidden){/* preserve last active timestamp */}else checkSession()});
-window.addEventListener('pageshow',checkSession);
-window.addEventListener('focus',checkSession);
-const sessionGuard=setInterval(checkSession,15000);
-$('#scanBtn').onclick=()=>go('scanner');$('#menuBtn').onclick=()=>go('more');$('#targetOpen').onclick=()=>go('target');$('#supportBtn').onclick=()=>go('support');
-$$('.bottom-nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
-function entryKey(id,date){return id+'_'+date}function getEntry(id,date){return db.entries[entryKey(id,date)]||null}
-function previousDue(id,date){const dates=Object.keys(db.entries).filter(k=>k.startsWith(id+'_')).map(k=>k.slice(id.length+1)).filter(d=>d<date).sort();return dates.length?sn(db.entries[entryKey(id,dates[dates.length-1])]?.totalDue):num(db.dsrs[id]?.openingDue)}
-function openingFor(id,date,pid){const e=getEntry(id,date);if(e&&e.opening&&e.opening[pid]!=null)return num(e.opening[pid]);if(e&&e.rows&&e.rows[pid]&&e.rows[pid].prev!=null)return num(e.rows[pid].prev);return num(db.dsrStocks[id]?.[pid])}
-function calcRow(id,date,p){const e=getEntry(id,date)||{rows:{}};const r=e.rows?.[p.id]||{};const opening=openingFor(id,date,p.id),issue=num(r.issue),available=opening+issue,ret=num(r.ret),damage=num(r.damage),sale=Math.max(0,available-ret);return{opening,issue,available,ret,damage,sale,rate:num(p.sell),total:sale*num(p.sell)}}
-function latestDue(f){const m={};Object.entries(db.entries).forEach(([k,e])=>{const i=k.lastIndexOf('_'),id=k.slice(0,i),d=k.slice(i+1);if(f&&!f(d))return;if(!m[id]||d>m[id].d)m[id]={d,v:sn(e.totalDue)}});return Object.values(m).reduce((s,x)=>s+x.v,0)}
-function allStats(){const es=Object.values(db.entries),sales=es.reduce((s,e)=>s+num(e.totalSales),0),deposit=es.reduce((s,e)=>s+num(e.deposit),0),due=latestDue(),stock=db.products.reduce((s,p)=>s+num(p.generalStock)*num(p.buy),0),profit=es.reduce((s,e)=>s+num(e.profit),0);return{sales,deposit,due,stock,profit,company:num(db.companyReceivable)}}
-function monthStats(){const m=window.dashMonth||today().slice(0,7),es=Object.entries(db.entries).filter(([k])=>k.endsWith('')&&k.slice(k.lastIndexOf('_')+1).startsWith(m)).map(x=>x[1]);return{sales:es.reduce((s,e)=>s+num(e.totalSales),0),deposit:es.reduce((s,e)=>s+num(e.deposit),0),due:latestDue(d=>d.startsWith(m))}}
-function dashboard(){const s=allStats(),m=monthStats(),dm=window.dashMonth||today().slice(0,7),pct=db.target?Math.min(100,m.sales/db.target*100):0;$('#targetPercent').textContent=pct.toFixed(1)+'%';const mo=[];for(let i=0;i<12;i++){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);mo.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}const lab=k=>new Date(k+'-01T00:00:00').toLocaleDateString('bn-BD',{month:'long',year:'numeric'});const cards=[['📈','মাসিক বিক্রয়',m.sales,'c1','reports'],['💵','নগদ জমা',m.deposit,'c2','reports'],['↩','মোট বকেয়া',m.due,'c3','reports'],['📦','স্টক মূল্য',s.stock,'c4','stock'],['🏢','কোম্পানির পাওনা',s.company,'c5','accounts'],['💰','মোট লাভ',s.profit,'c6','reports']];const acts=[['dsr','♟','DSR হিসাব'],['products','▦','পণ্য'],['stock','▤','স্টক'],['accounts','♙','অ্যাকাউন্ট'],['intake','📥','মাল গ্রহণ'],['distribution','🚚','DSR-কে মাল'],['reports','📊','রিপোর্ট'],['expenses','▣','খরচ']];return `<div class="page dashboard-page premium-dash"><div class="dash-head"><div class="dash-hello"><small>স্বাগতম</small><h2>ড্যাশবোর্ড</h2></div><select id="dashMonth" class="mon-sel">${mo.map(k=>`<option value="${k}" ${k===dm?'selected':''}>${lab(k)}</option>`).join('')}</select></div><div class="cards">${cards.map(([ic,l,v,c,g])=>`<button class="stat ${c}" data-go="${g}"><i>${ic}</i><span class="k">${l}</span><strong>${money(v)}</strong></button>`).join('')}</div><div class="quick-wrap"><div class="sec-title">দ্রুত কাজ</div><div class="quick">${acts.map(([g,ic,l])=>`<button data-go="${g}"><span>${ic}</span>${l}</button>`).join('')}</div></div>${bannerHtml()}<div class="progress target-card"><div class="target-top"><b>মাসিক ডিলার টার্গেট</b><em class="pgp">${pct.toFixed(0)}%</em></div><div class="pg3"><span>টার্গেট<br><b>${money(db.target)}</b></span><span>অর্জন<br><b>${money(m.sales)}</b></span><span>বাকি<br><b>${money(Math.max(0,db.target-m.sales))}</b></span></div><div class="bar"><i style="width:${pct}%"></i></div></div></div>`}
-function dsr(){const ids=Object.keys(db.dsrs).filter(x=>db.dsrs[x].active!==false),id=(selectedDsr&&db.dsrs[selectedDsr]?.active!==false?selectedDsr:ids[0])||'',d=db.dsrs[id],e=getEntry(id,selectedDate)||{rows:{},deposit:0,damageValue:0,opening:{}};if(id&&!selectedDsr)selectedDsr=id;const canEdit=current?.role==='admin'||(db.permissions.edit&&db.permissions.dsrEdit),rows=db.products.filter(p=>p.active).map(p=>({p,...calcRow(id,selectedDate,p)}));const totalSales=rows.reduce((s,r)=>s+r.total,0),todayDeposit=num(e.deposit),prev=e.previousDue!=null?sn(e.previousDue):previousDue(id,selectedDate),net=Math.max(0,totalSales-num(e.damageValue)),todayDue=net-todayDeposit,totalDue=prev+todayDue;return `<section class="dsr-screen"><div class="dsr-top"><div class="dsr-select-row"><div class="field"><label>DSR নির্বাচন</label><select id="dsrSelect">${ids.length?ids.map(x=>`<option value="${esc(x)}" ${x===id?'selected':''}>${esc(db.dsrs[x].name)}</option>`).join(''):'<option value="">Account পেজ থেকে DSR তৈরি করুন</option>'}</select></div><div class="field"><label>তারিখ</label><input type="date" id="dsrDate" value="${selectedDate}"></div></div><div class="dsr-identity"><b>DSR: ${d?esc(d.name):'নির্বাচন করা হয়নি'}</b><span>এলাকা: ${d?esc(d.area||'—'):'—'}</span></div></div><div class="dsr-table-scroll"><table class="dsr-table"><thead><tr><th>#</th><th>পণ্যের নাম</th><th>পূর্বের স্টক</th><th>আজকের প্রদান</th><th>সর্বমোট প্রাপ্ত স্টক</th><th>ফেরত</th><th>বিক্রি</th><th>রেট</th><th>মোট দাম</th></tr></thead><tbody>${rows.map((r,i)=>{const raw=e.rows?.[r.p.id]||{};return `<tr data-open="${r.opening}" data-rate="${r.rate}"><td>${i+1}</td><td class="name">${esc(r.p.name)}</td><td>${r.opening}</td><td><input type="number" min="0" step="any" data-id="${r.p.id}" data-k="issue" value="${r.issue}" ${!d||!canEdit?'disabled':''}></td><td class="cAvail">${r.available}</td><td><input type="number" min="0" step="any" data-id="${r.p.id}" data-k="ret" value="${r.ret}" ${!d||!canEdit?'disabled':''}></td><td class="cS">${r.sale}</td><td>${money(r.rate)}</td><td class="cT">${money(r.total)}</td></tr>`}).join('')}</tbody></table></div><div class="dsr-bottom" data-prev="${prev}"><div class="dsr-summary-top"><label>ড্যামেজ মূল্য <input id="damageValue" type="number" min="0" value="${num(e.damageValue)}" ${!d||!canEdit?'disabled':''}></label><label>নগদ জমা <input id="deposit" type="number" min="0" value="${todayDeposit}" ${!d||!canEdit?'disabled':''}></label></div><div class="summary-grid compact"><div class="summary">সর্বমোট বিক্রয়<strong id="sumGrossSales">${money(totalSales)}</strong></div><div class="summary">ড্যামেজ বাদে নিট বিক্রয়<strong id="sumSales">${money(net)}</strong></div><div class="summary">আজকের বকেয়া<strong id="sumTodayDue">${money(todayDue)}</strong></div><div class="summary">পূর্বের বকেয়া<strong>${money(prev)}</strong></div><div class="summary total-due">সর্বমোট বকেয়া<strong id="sumTotalDue">${money(totalDue)}</strong></div></div><div class="dsr-actions"><button class="btn primary" id="saveDsr" ${!d||!canEdit?'disabled':''}>হিসাব সংরক্ষণ</button></div></div></section>`}
-function products(){const master=db.products.filter(p=>!p.legacy).sort((a,b)=>(Number(a.order)||999)-(Number(b.order)||999));const legacy=db.products.filter(p=>p.legacy);const rc=v=>num(v)>0?money(v):'<span class="rate-unset">রেট বসান</span>';return `<div class="page"><div class="page-title"><h2>পণ্য ব্যবস্থাপনা</h2><button class="btn success" id="newProduct">+ নতুন পণ্য</button></div><div class="panel"><input id="productSearch" placeholder="পণ্যের নাম খুঁজুন..."></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>ক্রয়মূল্য</th><th>বিক্রয়মূল্য</th><th>লাভ</th><th>General Stock</th><th>অ্যাকশন</th></tr></thead><tbody>${master.map((p,i)=>`<tr><td>${i+1}</td><td class="name">${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${rc(p.buy)}</td><td>${rc(p.sell)}</td><td>${(num(p.buy)>0||num(p.sell)>0)?money(num(p.sell)-num(p.buy)):'<span class="rate-unset">—</span>'}</td><td>${num(p.generalStock)}</td><td><button class="btn" data-editprod="${p.id}">✎</button> <button class="btn danger" data-delprod="${p.id}">×</button></td></tr>`).join('')}</tbody></table></div><div class="notice">মোট পণ্য: ${master.length} টি · একক: পাতা / পিস · প্রতিটি পণ্যের ক্রয় ও বিক্রয় রেট ✎ থেকে বসান</div>${legacy.length?`<details class="legacy-box"><summary>পুরোনো পণ্য (${legacy.length}) — ডেটা ও লেনদেন সংরক্ষিত</summary><div class="table-wrap"><table><thead><tr><th>নাম</th><th>একক</th><th>স্টক</th><th>অ্যাকশন</th></tr></thead><tbody>${legacy.map(p=>`<tr><td class="name">${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${num(p.generalStock)}</td><td><button class="btn" data-editprod="${p.id}">✎</button></td></tr>`).join('')}</tbody></table></div></details>`:''}</div>`}
-function stock(){const dsrIds=Object.keys(db.dsrs),list=stockTab==='general'?db.products.map(p=>({p,qty:num(p.generalStock)})):db.products.map(p=>({p,qty:num(db.dsrStocks[window.stockDsr||dsrIds[0]]?.[p.id])}));return `<div class="page"><h2>স্টক</h2><div class="stock-tabs"><button class="${stockTab==='general'?'selected':''}" data-stocktab="general">General Stock</button><button class="${stockTab==='dsr'?'selected':''}" data-stocktab="dsr">DSR Stock</button></div>${stockTab==='dsr'?`<div class="field"><label>DSR নির্বাচন</label><select id="stockDsr">${dsrIds.length?dsrIds.map(id=>`<option value="${id}" ${id===(window.stockDsr||dsrIds[0])?'selected':''}>${esc(db.dsrs[id].name)}</option>`).join(''):'<option value="">Account থেকে DSR তৈরি করুন</option>'}</select></div>`:''}<div class="cards"><div class="stat">মোট পণ্য<strong>${db.products.length}</strong></div><div class="stat">স্টক মূল্য<strong>${money(list.reduce((s,x)=>s+x.qty*num(x.p.buy),0))}</strong></div></div><div class="toolbar"><button class="btn success" data-go="intake">চালান / মাল গ্রহণ</button><button class="btn primary" data-go="distribution">DSR-কে মাল প্রদান</button></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>পরিমাণ</th><th>ক্রয়মূল্য</th><th>মোট মূল্য</th></tr></thead><tbody>${list.map((x,i)=>`<tr><td>${i+1}</td><td class="name">${esc(x.p.name)}</td><td>${esc(x.p.unit)}</td><td>${x.qty}</td><td>${money(x.p.buy)}</td><td>${money(x.qty*x.p.buy)}</td></tr>`).join('')}</tbody></table></div><div class="notice">অবিক্রীত ফেরত মাল সংশ্লিষ্ট DSR Stock-এই থাকবে; General Stock-এ স্বয়ংক্রিয়ভাবে ফেরত যাবে না।</div></div>`}
-function accounts(){if(current?.role!=='admin')return `<div class="page"><h2>অ্যাকাউন্ট তালিকা</h2><div class="panel"><b>Dealer</b>${Object.values(db.dealers||{}).map(d=>`<p>${esc(d.name)} · ${esc(d.area||'')}</p>`).join('')||'<p>কোনো Dealer নেই</p>'}</div><div class="panel"><b>DSR</b>${Object.values(db.dsrs||{}).filter(d=>d.active!==false).map(d=>`<p>${esc(d.name)} · ${esc(d.area||'')}</p>`).join('')||'<p>কোনো DSR নেই</p>'}</div></div>`;return `<div class="page"><h2>অ্যাকাউন্ট ব্যবস্থাপনা</h2><div class="panel"><b>Dealer Account তৈরি</b><p class="muted">শুধু Admin ও Dealer লগইন থাকবে। প্রতিটি Dealer-এর আলাদা PIN থাকবে।</p><div class="field"><label>Dealer নাম</label><input id="dealerName" placeholder="Dealer-এর নাম"></div><div class="field"><label>Dealer PIN</label><input id="dealerPinInput" type="password" placeholder="PIN (কমপক্ষে ৬ সংখ্যা)"></div><div class="field"><label>এলাকা</label><input id="dealerArea" placeholder="এলাকা"></div><button class="btn primary" id="saveDealer">Dealer Account তৈরি</button><div class="dsr-list">${Object.entries(db.dealers||{}).map(([id,d])=>`<div class="list-row"><div><b>${esc(d.name)}</b><small>${esc(d.area||'')} · PIN সেট করা আছে</small></div><div><button class="btn" data-editdealer="${esc(id)}">এডিট</button> <button class="btn danger" data-deldealer="${esc(id)}">মুছুন</button></div></div>`).join('')||'<p class="muted">এখনো Dealer Account তৈরি হয়নি।</p>'}</div></div><div class="panel"><div class="page-title"><b>DSR প্রোফাইল (Login/PIN নেই)</b><button class="btn success" id="addDsrAccount">+ নতুন DSR</button></div><div class="field"><label>DSR নাম</label><input id="dsrName" placeholder="DSR-এর নাম"></div><div class="field"><label>মোবাইল</label><input id="dsrMobile" inputmode="tel" placeholder="মোবাইল নম্বর"></div><div class="field"><label>এলাকা</label><input id="dsrArea" placeholder="এলাকা"></div><div class="field"><label>দৈনিক টার্গেট (৳)</label><input id="dsrDaily" type="number" min="0"></div><div class="field"><label>মাসিক টার্গেট (৳)</label><input id="dsrMonthly" type="number" min="0"></div><div class="dsr-list">${Object.entries(db.dsrs).filter(([,d])=>d.active!==false).map(([id,d])=>`<div class="list-row"><div><b>${esc(d.name)}</b><small>${esc(d.area||'')} · ${esc(d.mobile||'')}</small></div><div><button class="btn" data-editdsr="${esc(id)}">এডিট</button> <button class="btn danger" data-deldsr="${esc(id)}">মুছুন</button></div></div>`).join('')||'<p class="muted">এখনো কোনো DSR তৈরি হয়নি।</p>'}</div></div></div>`}
-function expense(){return `<div class="page"><h2>খরচ</h2><div class="panel"><div class="field"><label>DSR (ঐচ্ছিক)</label><select id="expDsr"><option value="">সাধারণ খরচ</option>${Object.entries(db.dsrs).map(([id,d])=>`<option value="${esc(id)}">${esc(d.name)}</option>`).join('')}</select></div><div class="field"><label>খরচের ধরন</label><select id="expType"><option>পরিবহন</option><option>মেরামত</option><option>বেতন</option><option>অন্যান্য</option></select></div><div class="field"><label>টাকার পরিমাণ</label><input type="number" id="expAmount" min="0"></div><div class="field"><label>বিবরণ</label><input id="expNote"></div><button class="btn primary" id="saveExpense">খরচ সংরক্ষণ</button></div><div class="panel">মোট খরচ: <b>${money(db.expenses.reduce((s,e)=>s+num(e.amount),0))}</b></div>${[...db.expenses.entries()].reverse().map(([i,e])=>`<div class="panel">${esc(e.date)} · ${esc(e.type)} · ${money(e.amount)}<div class="muted">${esc(e.note||'')}</div>${current?.role==='admin'?`<div class="toolbar"><button class="btn" data-expedit="${i}">এডিট</button><button class="btn danger" data-expdel="${i}">মুছুন</button></div>`:''}</div>`).join('')}</div>`}
-const settingNames=['ব্যবসা ও কোম্পানির তথ্য','লক্ষ্যমাত্রা ও আর্থিক হিসাব','ব্যবহারকারী ও অনুমতি','পণ্য ও মজুত ব্যবস্থাপনা','হিসাব ও লেনদেন','নকশা ও প্রচার ব্যানার','প্রতিবেদন ও মুদ্রণ','প্রতিবেদন নকশা ও স্বাক্ষর','বিজ্ঞপ্তি ও সহায়তা','তথ্য ও ব্যাকআপ','নিরাপত্তা ও ইতিহাস','অ্যাপ ও সিস্টেম','উন্নত নিয়ন্ত্রণ'];
-function settings(){if(current.role!=='admin')return '<div class="page"><div class="notice">শুধু Admin Settings ব্যবহার করতে পারবেন।</div></div>';return `<div class="page"><div class="page-title"><h2>সেটিংস</h2><span class="pill">Admin Control</span></div><div class="settings-layout"><div class="settings-menu">${settingNames.map((n,i)=>`<button class="setting-item ${window.settingIndex===i?'active':''}" data-setting="${i}">${i+1}. ${n} <span>›</span></button>`).join('')}</div><div class="panel" id="settingDetail">${settingDetail(window.settingIndex??0)}</div></div></div>`}
-function settingDetail(i){const s=db.settings;let html='';switch(i){case 0:html=`<label>অ্যাপের নাম</label><input id="cfgName" value="${esc(db.appName)}"><label>স্লোগান</label><input id="cfgSlogan" value="${esc(db.slogan)}"><label>কোম্পানির পাওনা (৳)</label><input id="cfgCompanyDue" type="number" value="${num(db.companyReceivable)}">`;break;case 1:html=`<label>মাসিক Dealer Target (৳)</label><input id="cfgTarget" type="number" value="${num(db.target)}"><label>মুদ্রা চিহ্ন</label><input id="cfgCurrency" value="${esc(s.currency||'৳')}"><h4>DSR প্রতি টার্গেট (দৈনিক / মাসিক ৳)</h4>${Object.entries(db.dsrs).map(([id,d])=>`<label>${esc(d.name)}</label><div class="row"><input type="number" min="0" data-dt="${esc(id)}" value="${num(d.dailyTarget)}" placeholder="দৈনিক"><input type="number" min="0" data-mt="${esc(id)}" value="${num(d.monthlyTarget)}" placeholder="মাসিক"></div>`).join('')||'<p class="muted">Account পেজ থেকে আগে DSR Profile তৈরি করুন।</p>'}`;break;case 2:html=`<p>Dealer-এর অনুমতি নিয়ন্ত্রণ করুন। Settings-এ প্রবেশাধিকার সবসময় শুধু Admin-এর থাকবে।</p>${[['view','সাধারণ হিসাব দেখা'],['edit','সাধারণ হিসাব সম্পাদনা'],['dsrView','DSR Statement দেখা'],['dsrEdit','DSR Statement সম্পাদনা'],['products','পণ্য দেখা/ব্যবহার'],['stock','স্টক দেখা'],['expenses','খরচ দেখা'],['reports','রিপোর্ট দেখা'],['accounts','অ্যাকাউন্ট দেখা']].map(([k,l])=>`<label class="toggle-row">${l}<input type="checkbox" id="perm_${k}" ${db.permissions[k]?'checked':''}></label>`).join('')}`;break;case 3:html=`<p>পণ্যের ইউনিট ও মূল্য Product পেজ থেকে নিয়ন্ত্রণ করুন। অনুমোদিত একক:</p><div class="unit-chips">${UNITS.map(x=>`<span>${x}</span>`).join('')}</div><label>নতুন পণ্যে ডিফল্ট সক্রিয়</label><select id="cfgProductActive"><option value="true">হ্যাঁ</option><option value="false">না</option></select>`;break;case 4:html=`<p>হিসাবের নিয়ম</p><div class="notice">বিক্রয় পরিমাণ = (পূর্বের স্টক + আজকের প্রদান) − ফেরত। Damage Quantity নেই; নিচের Damage Amount শুধু টাকার হিসাবে সর্বমোট বিক্রয় থেকে বাদ হবে। নগদ জমা ও বকেয়া আলাদা হিসাব হবে।</div>${manualHtml()}<h4>ম্যানুয়াল প্রারম্ভিক বকেয়া (প্রথম Entry-র আগে)</h4>${Object.entries(db.dsrs).map(([id,d])=>`<label>${esc(d.name)}</label><input type="number" min="0" data-od="${esc(id)}" value="${num(d.openingDue)}">`).join('')}<label>কোম্পানির পাওনা (৳)</label><input id="cfgCompanyDue2" type="number" value="${num(db.companyReceivable)}">`;break;case 5:html=bannerSettings();break;case 6:html=`<label>রিপোর্টের শিরোনাম</label><input id="cfgReportTitle" value="${esc(s.reportTitle||'DSR Statement')}"><label>সাবটাইটেল</label><input id="cfgReportSubtitle" value="${esc(s.reportSubtitle||'')}"><label>কোম্পানির নাম (Header)</label><input id="cfgRepCompany" value="${esc(s.reportCompany||'')}"><label>ঠিকানা</label><input id="cfgRepAddr" value="${esc(s.reportAddress||'')}"><label>মোবাইল/ইমেইল</label><input id="cfgRepPhone" value="${esc(s.reportPhone||'')}"><label>Header নোট</label><input id="cfgRepHead" value="${esc(s.reportHeaderNote||'')}"><label>Footer নোট</label><input id="cfgRepFoot" value="${esc(s.reportFooterNote||'')}"><h4>নতুন কাস্টম রিপোর্ট পেজ</h4><input id="crName" placeholder="রিপোর্টের নাম"><select id="crBase">${[['dsr','DSR Sales'],['daily','দৈনিক'],['weekly','সাপ্তাহিক'],['monthly','মাসিক'],['product','পণ্যভিত্তিক'],['deposit','জমা'],['due','বকেয়া'],['stock','স্টক'],['expense','খরচ'],['profit','লাভ-ক্ষতি'],['salary','বেতন']].map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select><input id="crHead" placeholder="এই রিপোর্টের আলাদা Header (ঐচ্ছিক)"><button class="btn success" id="addCustom">+ রিপোর্ট পেজ যোগ</button>${(s.customReports||[]).map(c=>`<div class="row"><span>${esc(c.name)} <small>(${esc(c.base)})</small></span><button class="btn" data-cdel="${esc(c.id)}">মুছুন</button></div>`).join('')}`;break;case 7:html=`<label>স্বাক্ষরকারীর নাম (ঐচ্ছিক)</label><input id="cfgSignatureName" value="${esc(s.signatureName||'')}" placeholder="যেমন: MD. Shahin Khan"><label>স্বাক্ষরকারীর পদবি (ঐচ্ছিক)</label><input id="cfgSignatureRole" value="${esc(s.signatureRole||'')}" placeholder="যেমন: Manager / Director / অনুমোদিত স্বাক্ষর"><label>Manager স্বাক্ষর আপলোড</label><input id="cfgSignatureImage" type="file" accept="image/*"><label>রিপোর্ট লোগো আপলোড</label><input id="cfgReportLogo" type="file" accept="image/*"><div class="notice">DSR-এর স্বাক্ষরের জায়গা ফাঁকা থাকবে—হাতে স্বাক্ষরের জন্য।</div>${s.signatureImage?'<img class="signature-preview" src="'+s.signatureImage+'" alt="Signature">':''}${s.reportLogo?'<img class="signature-preview" src="'+s.reportLogo+'" alt="Report logo">':''}`;break;case 8:html=`<label>নোটিফিকেশন</label><select id="cfgNotifications"><option value="true" ${s.notifications?'selected':''}>চালু</option><option value="false" ${!s.notifications?'selected':''}>বন্ধ</option></select><label>সাপোর্ট এজেন্টের নাম</label><input id="cfgAgentName" value="${esc(s.agentName||'Shahin Assistant')}" placeholder="যেমন: Shahin Khan"><label>AI Support-এর পরিচিতি</label><textarea id="cfgAiNote">${esc(s.aiNote||'')}</textarea><h4>Scanner / OCR API</h4><label>API URL</label><input id="cfgScanUrl" value="${esc(s.scannerApiUrl||'')}" placeholder="OCR সার্ভারের Endpoint"><label>API Key</label><input id="cfgScanKey" type="password" value="${esc(s.scannerApiKey||'')}"><div class="notice">OCR আলাদা সেবা। এখন ফাঁকা রাখলেও AI Support চলবে; Scanner চালাতে আলাদা OCR সার্ভার লাগবে।</div><h4>Support AI — Google Gemini</h4><label>Gemini API URL</label><input id="cfgAiUrl" value="${esc(s.aiApiUrl||'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent')}" placeholder="Gemini generateContent URL"><label>Gemini API Key</label><input id="cfgAiKey" type="password" value="${esc(s.aiApiKey||'')}" placeholder="নতুন API Key এখানে দিন"><label>Model</label><input id="cfgAiModel" value="${esc(s.aiModel||'gemini-flash-latest')}" placeholder="gemini-flash-latest"><button class="btn success" id="testGeminiBtn" type="button">Gemini সংযোগ পরীক্ষা</button><p id="geminiTestStatus" class="muted">URL, Key ও Model সংরক্ষণ করে তারপর সংযোগ পরীক্ষা করুন।</p><div class="notice">এই সংস্করণে Gemini-র সরাসরি generateContent Request/Response যুক্ত আছে। API Key এই Browser-এর লোকাল সেটিংসে থাকবে; এটি প্রকাশ্য ওয়েব অ্যাপে পুরোপুরি গোপন থাকে না। আগে প্রকাশিত Key বাতিল করে নতুন Key ব্যবহার করুন।</div>`;break;case 9:html=`<button class="btn primary" id="backupBtn">JSON ব্যাকআপ ডাউনলোড</button><label>ব্যাকআপ পুনরুদ্ধার</label><input id="restoreFile" type="file" accept="application/json"><p class="muted">ব্যাকআপ ফাইল নিরাপদ স্থানে রাখুন। Restore করলে বর্তমান ডেটা প্রতিস্থাপিত হবে।</p>`;break;case 10:html=`<label>Admin PIN (স্থায়ী)</label><input value="612600" readonly><p class="muted">Admin প্রবেশের নির্ধারিত PIN: 612600। এই PIN এই সংস্করণে পরিবর্তনযোগ্য নয়।</p><label>যে Dealer-এর PIN বদলাবেন</label><select id="cfgDealerPinTarget">${Object.entries(db.dealers||{}).map(([id,d])=>`<option value="${esc(id)}">${esc(d.name)}</option>`).join('')||'<option value="dealer_legacy">Legacy Dealer</option>'}</select><label>নতুন Dealer PIN</label><input id="newDealerPin" type="password" inputmode="numeric" placeholder="৬–১২ সংখ্যার PIN"><div class="notice">এই Local build-এ PIN ব্রাউজারের লোকাল ডেটায় থাকে। প্রকাশের আগে সার্ভারভিত্তিক নিরাপদ authentication আবশ্যক।</div>`;break;case 11:html=`<h4>Supabase Multi-device Cloud Sync</h4><label>Supabase Project URL</label><input id="cfgCloudUrl" value="${esc(cloudCfg.url||s.apiUrl||'')}" placeholder="https://xxxx.supabase.co"><label>Publishable / anon key</label><input id="cfgCloudKey" type="password" value="${esc(cloudCfg.key||s.apiKey||'')}" placeholder="sb_publishable_... বা anon key"><div class="notice">প্রথমে নিচের SQL ফাইল Supabase → SQL Editor-এ একবার Run করুন। তারপর URL ও key সংরক্ষণ করে Cloud Initialize চাপুন। অন্য ডিভাইসেও একই ওয়েবসাইট ব্যবহার করুন; Project URL/key এই অ্যাপের সেটিংসে সংরক্ষিত থাকবে।</div><div class="toolbar"><button class="btn success" id="cloudInitBtn" type="button">Cloud Initialize / প্রথম ডেটা আপলোড</button><button class="btn primary" id="cloudUploadNow" type="button">এখনই Cloud-এ আপলোড</button><button class="btn" id="cloudDownloadNow" type="button">Cloud থেকে ডেটা আনুন</button></div><p id="cloudStatus">${cloudToken?'Cloud session active · revision '+cloudRevision:(cloudCfg.url?'URL/key সংরক্ষিত':'Cloud সংযোগ হয়নি')}</p><div class="notice">এই ডিভাইসে Cloud Login-এর আগে থাকা Local Data Snapshot: ${(()=>{const z=migrationSnapshot(),c=migrationCounts(z?.data);return z?`সময় ${esc(z.savedAt||'—')} · পণ্য ${c.products} · DSR ${c.dsrs} · Entry ${c.entries} · ব্যানার ${c.banners}`:'পাওয়া যায়নি'})()}</div><div class="toolbar"><button class="btn danger" id="migrateLocalToCloudBtn" type="button">এই ডিভাইসের পুরোনো Local Data Cloud-এ পাঠান</button></div><div class="notice">এই Migration বর্তমান Cloud ডেটা প্রতিস্থাপন করবে; আগে বর্তমান Cloud ডেটার JSON Backup স্বয়ংক্রিয়ভাবে ডাউনলোড হবে। শুধু সেই ডিভাইসে ব্যবহার করুন যেখানে সঠিক পুরোনো Admin ডেটা আছে।</div><div class="notice">সিঙ্ক চালু হলে Admin ও Dealer-এর সংরক্ষিত হিসাব কেন্দ্রীয় ডেটায় আপলোড হবে এবং অন্য ডিভাইসে প্রায় ২.৫ সেকেন্ডের মধ্যে আপডেট দেখা যাবে। একই সময়ে একাধিক ডিভাইসে একই রেকর্ড সম্পাদনা করলে সর্বশেষ Save কার্যকর হবে।</div>`;break;case 12:html=monitorHtml()+`<label>অ্যাপ থিম</label><select id="cfgTheme"><option value="blue">Blue / White / Green</option></select><label>উন্নত হিসাব নোট</label><textarea id="cfgAdvanced">${esc(s.advancedNote||'')}</textarea><div class="notice">স্টক স্থানান্তর ও DSR হিসাবের নিয়ম পরিবর্তনযোগ্য নয়—এগুলো নির্ধারিত ব্যবসায়িক নিয়ম অনুযায়ী চলছে।</div>`;break;}
-return `<h3>${i+1}. ${settingNames[i]}</h3>${html}<div class="toolbar"><button class="btn primary" id="saveSetting">পরিবর্তন সংরক্ষণ</button></div>`}
-function reports(){return `<div class="page"><div class="page-title"><h2>বিস্তারিত রিপোর্ট</h2><div class="report-actions"><button class="btn primary" id="printReport">PDF / Print</button><button class="btn" id="pngReport">PNG ছবি</button><button class="btn success" id="whatsappReport">WhatsApp</button></div></div><div class="panel report-filters"><div class="field"><label>রিপোর্টের ধরন</label><select id="reportType">${[['dsr','DSR Daily Statement'],['daily','দৈনিক বিক্রয়'],['weekly','সাপ্তাহিক বিক্রয়'],['monthly','মাসিক বিক্রয়'],['product','পণ্যভিত্তিক বিক্রয়'],['deposit','নগদ জমা'],['due','বকেয়া রিপোর্ট'],['stock-general','General Stock রিপোর্ট'],['stock-dsr','DSR Stock রিপোর্ট'],['stock-total','সর্বমোট Stock রিপোর্ট'],['expense','খরচ রিপোর্ট'],['profit','লাভ-ক্ষতি রিপোর্ট'],['salary','বেতন রিপোর্ট'],...(db.settings.customReports||[]).map(c=>['custom:'+c.id,c.name])].map(([v,l])=>`<option value="${v}" ${(window.rawRT||reportType)===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="row"><div class="field"><label>শুরুর তারিখ</label><input type="date" id="reportFrom" value="${reportFrom}"></div><div class="field"><label>শেষ তারিখ</label><input type="date" id="reportTo" value="${reportTo}"></div></div><div class="field"><label>DSR (ঐচ্ছিক)</label><select id="reportDsr"><option value="">সব DSR</option>${Object.entries(db.dsrs).map(([id,d])=>`<option value="${esc(id)}">${esc(d.name)}</option>`).join('')}</select></div><button class="btn success" id="runReport">রিপোর্ট দেখুন</button></div><div id="reportResult">${reportResult()}</div></div>`}
-function reportResult(){const from=reportFrom,to=reportTo,filterDsr=$('#reportDsr')?.value||'',entries=Object.entries(db.entries).filter(([k])=>{const ix=k.lastIndexOf('_'),id=k.slice(0,ix),date=k.slice(ix+1);return date>=from&&date<=to&&(!filterDsr||filterDsr===id)});let rows=[],title='';if(reportType==='dsr'){title='DSR Daily Statement';const detail=[];let gross=0,damage=0,deposit=0,todayDue=0;const dueByDsr={};entries.forEach(([k,e])=>{const ix=k.lastIndexOf('_'),id=k.slice(0,ix),date=k.slice(ix+1),dsrName=db.dsrs[id]?.name||id;const products=db.products.filter(p=>p.active!==false);products.forEach(p=>{const r=e.rows?.[p.id]||{},opening=num(e.opening?.[p.id]??r.prev??0),issue=num(r.issue),available=opening+issue,ret=Math.min(available,num(r.ret)),sold=Math.max(0,available-ret),rate=num(p.sell),amount=sold*rate;if(sold||issue||ret||opening)detail.push({date,dsr:dsrName,product:p.name,opening,issue,available,ret,sold,rate:money(rate),amount:money(amount)});gross+=amount});damage+=num(e.damageValue);deposit+=num(e.deposit);todayDue+=num(e.todayDue??(num(e.totalSales)-num(e.deposit)));if(!dueByDsr[id])dueByDsr[id]={previous:num(e.previousDue),latest:0,date:''};if(date>=dueByDsr[id].date){dueByDsr[id].latest=num(e.totalDue);dueByDsr[id].date=date}});const prevDue=Object.values(dueByDsr).reduce((a,x)=>a+x.previous,0),totalDue=Object.values(dueByDsr).reduce((a,x)=>a+x.latest,0),net=Math.max(0,gross-damage);return `<div class="panel report-output report-detailed" id="printArea" style="--report-watermark:${db.settings.reportLogo?`url('${db.settings.reportLogo}')`:"url('./icons/icon-512.png')"}">${repHdr()}<h3>${esc(title)}</h3><p>${esc(db.settings.reportSubtitle||'')} ${db.settings.reportSubtitle?'· ':''}${from} থেকে ${to}</p><div class="report-total">সর্বমোট বিক্রয়: <b>${money(gross)}</b> · Damage Amount: <b>${money(damage)}</b> · নিট বিক্রয়: <b>${money(net)}</b></div><div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>DSR</th><th>পণ্য</th><th>পূর্বের স্টক</th><th>আজকের প্রদান</th><th>সর্বমোট প্রাপ্ত</th><th>ফেরত</th><th>বিক্রি</th><th>রেট</th><th>মোট টাকা</th></tr></thead><tbody>${detail.map(r=>`<tr><td>${r.date}</td><td>${esc(r.dsr)}</td><td>${esc(r.product)}</td><td>${r.opening}</td><td>${r.issue}</td><td>${r.available}</td><td>${r.ret}</td><td>${r.sold}</td><td>${r.rate}</td><td>${r.amount}</td></tr>`).join('')||`<tr><td colspan="10">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`}</tbody></table></div><div class="report-totals-grid"><div>Damage Amount <b>${money(damage)}</b></div><div>নগদ জমা <b>${money(deposit)}</b></div><div>নিট বিক্রয় <b>${money(net)}</b></div><div>পূর্বের বকেয়া <b>${money(prevDue)}</b></div><div>আজকের বকেয়া <b>${money(todayDue)}</b></div><div>সর্বমোট বকেয়া <b>${money(totalDue)}</b></div></div><p class="muted">${esc(db.settings.reportFooterNote||'')}</p><div class="report-signatures"><div>${db.settings.signatureImage?`<img src="${db.settings.signatureImage}" alt="Manager signature">`:''}${db.settings.signatureName?`<b>${esc(db.settings.signatureName)}</b>`:''}${db.settings.signatureRole?`<small>${esc(db.settings.signatureRole)}</small>`:''}</div><div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div></div></div>`;}if(['stock','stock-general','stock-dsr','stock-total'].includes(reportType)){const mode=reportType==='stock'?'all':reportType.replace('stock-','');title=mode==='general'?'General Stock':mode==='dsr'?'DSR Stock':mode==='total'?'সর্বমোট Stock':'General, DSR ও সর্বমোট Stock';rows=db.products.map(p=>{const g=num(p.generalStock),d=Object.values(db.dsrStocks).reduce((q,st)=>q+num(st?.[p.id]),0),qty=mode==='general'?g:mode==='dsr'?d:g+d;return{a:p.name,b:p.unit,c:qty,d:money(qty*num(p.buy)),...(mode==='all'?{e:'General '+g+' · DSR '+d}: {})}}).filter(r=>num(r.c)>0); }else if(reportType==='expense'){title='খরচ রিপোর্ট';rows=db.expenses.filter(e=>e.date>=from&&e.date<=to&&(!filterDsr||e.dsr===filterDsr)).map(e=>({a:e.date,b:e.type,c:money(e.amount),d:e.note||''}));}else if(reportType==='salary'){title='বেতন রিপোর্ট';rows=db.expenses.filter(e=>e.type==='বেতন'&&e.date>=from&&e.date<=to&&(!filterDsr||e.dsr===filterDsr)).map(e=>({a:e.date,b:e.dsr?db.dsrs[e.dsr]?.name||'DSR':'সাধারণ',c:money(e.amount),d:e.note||''}));}else if(reportType==='product'){title='পণ্যভিত্তিক বিক্রয়';rows=db.products.map(p=>{let qty=0,amount=0;entries.forEach(([k,e])=>{const id=k.slice(0,k.lastIndexOf('_'));const r=e.rows?.[p.id]||{};const q=Math.max(0,num(e.opening?.[p.id]??r.prev)+num(r.issue)-num(r.ret));qty+=q;amount+=q*num(p.sell)});return{a:p.name,b:p.unit,c:qty,d:money(amount)}})}else{title=({dsr:'DSR Sales Report',daily:'দৈনিক বিক্রয়',weekly:'সাপ্তাহিক বিক্রয়',monthly:'মাসিক বিক্রয়',deposit:'নগদ জমা',due:'বকেয়া রিপোর্ট',profit:'লাভ-ক্ষতি রিপোর্ট'})[reportType]||'বিক্রয় রিপোর্ট';if(['daily','weekly','monthly'].includes(reportType)){const grouped={};entries.forEach(([k,e])=>{const ix=k.lastIndexOf('_'),date=k.slice(ix+1);let key=date;if(reportType==='monthly')key=date.slice(0,7);else if(reportType==='weekly'){const dt=new Date(date+'T00:00:00Z');const wd=(dt.getUTCDay()+6)%7;dt.setUTCDate(dt.getUTCDate()-wd);key=dt.toISOString().slice(0,10)+' (সপ্তাহ)';}grouped[key]=grouped[key]||{sales:0,deposit:0,due:0,profit:0};grouped[key].sales+=num(e.totalSales);grouped[key].deposit+=num(e.deposit);grouped[key].due+=num(e.totalDue);grouped[key].profit+=num(e.profit)});rows=Object.entries(grouped).sort().map(([d,v])=>({a:d,b:money(v.sales),c:money(v.deposit),d2:money(v.due),e:money(v.profit)}));}else{rows=entries.map(([k,e])=>{const ix=k.lastIndexOf('_'),id=k.slice(0,ix),date=k.slice(ix+1);return{a:db.dsrs[id]?.name||id,b:date,c:money(e.totalSales),d:money(e.deposit),e:money(e.todayDue),f:money(e.totalDue),g:money(e.profit)}})}}
-const cols=rows.length?Object.keys(rows[0]):['তথ্য'];const headerMap={a:['stock','stock-general','stock-dsr','stock-total'].includes(reportType)||reportType==='product'?'পণ্য':reportType==='expense'?'তারিখ':reportType==='salary'?'তারিখ':['daily','weekly','monthly'].includes(reportType)?'তারিখ':'DSR',b:['stock','stock-general','stock-dsr','stock-total'].includes(reportType)||reportType==='product'?'একক':reportType==='expense'?'খরচের ধরন':reportType==='salary'?'কর্মী/DSR':['daily','weekly','monthly'].includes(reportType)?'বিক্রয়':'তারিখ',c:['stock','stock-general','stock-dsr','stock-total'].includes(reportType)?'পরিমাণ':reportType==='product'?'বিক্রিত পরিমাণ':reportType==='expense'||reportType==='salary'?'টাকা':['daily','weekly','monthly'].includes(reportType)?'জমা':'বিক্রয়',d:['stock','stock-general','stock-dsr','stock-total'].includes(reportType)||reportType==='product'?'মোট মূল্য':reportType==='expense'||reportType==='salary'?'বিবরণ':'জমা',d2:'মোট বকেয়া',e:['stock'].includes(reportType)?'General + DSR':['daily','weekly','monthly'].includes(reportType)?'লাভ':'আজকের বকেয়া',f:'মোট বকেয়া',g:'লাভ'};let total;if(reportType==='expense'||reportType==='salary')total=rows.reduce((s,r)=>s+num(String(r.c||'').replace(/[^0-9.]/g,'')),0);else if(['stock','stock-general','stock-dsr','stock-total'].includes(reportType))total=db.products.reduce((s,p)=>s+((reportType==='stock-general'?num(p.generalStock):reportType==='stock-dsr'?Object.values(db.dsrStocks).reduce((q,st)=>q+num(st?.[p.id]),0):num(p.generalStock)+Object.values(db.dsrStocks).reduce((q,st)=>q+num(st?.[p.id]),0))*num(p.buy)),0);else if(reportType==='product')total=rows.reduce((s,r)=>s+num(String(r.d||'').replace(/[^0-9.]/g,'')),0);else total=entries.reduce((s,[,e])=>s+num(reportType==='deposit'?e.deposit:reportType==='due'?e.totalDue:reportType==='profit'?e.profit:e.totalSales),0);return `<div class="panel report-output" id="printArea" style="--report-watermark:${db.settings.reportLogo?`url('${db.settings.reportLogo}')`:"url('./icons/icon-512.png')"}">${repHdr()}<h3>${esc(title)}</h3><p>${esc(db.settings.reportSubtitle||'')} ${db.settings.reportSubtitle?'· ':''}${from} থেকে ${to}</p><div class="report-total">নির্বাচিত রিপোর্টের মোট: <b>${money(total)}</b></div><div class="table-wrap"><table><thead><tr>${cols.map(c=>`<th>${esc(headerMap[c]||c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${cols.length}">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`}</tbody></table></div><p class="muted">${esc(db.settings.reportFooterNote||'')}</p><div class="report-signatures"><div>${db.settings.signatureImage?`<img src="${db.settings.signatureImage}" alt="Manager signature">`:''}${db.settings.signatureName?`<b>${esc(db.settings.signatureName)}</b>`:''}${db.settings.signatureRole?`<small>${esc(db.settings.signatureRole)}</small>`:''}</div><div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div></div></div>`}
-function target(){const s=monthStats();return `<div class="page"><h2>মাসিক Dealer Target</h2><div class="panel"><label>মাসিক টার্গেট (৳)</label><input type="number" id="targetInput" value="${num(db.target)}"><button class="btn primary" id="saveTarget">সংরক্ষণ</button><p>অর্জন: ${money(s.sales)} · বাকি: ${money(Math.max(0,db.target-s.sales))}</p></div></div>`}
-function support(){const agent=esc(db.settings.agentName||'Shahin Assistant');return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div></div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখানো হয়।</small></div></div>`}
-function more(){return `<div class="page"><h2>অন্যান্য</h2><div class="menu-grid">${[['intake','চালান / মাল গ্রহণ'],['distribution','DSR-কে মাল প্রদান'],['reports','রিপোর্ট'],['accounts','অ্যাকাউন্ট'],['scanner','স্ক্যানার'],['target','টার্গেট'],['settings','সেটিংস'],['logout','লগআউট']].map(([p,n])=>`<button class="menu-card" data-go="${p}">${n}<small>খুলতে ক্লিক করুন</small></button>`).join('')}</div></div>`}
-function intake(){const month=today().slice(0,7),rows=(db.companyLedger||[]).filter(x=>(x.date||'').slice(0,7)===month),received=rows.reduce((a,x)=>a+num(x.receivedAmount),0),paid=rows.reduce((a,x)=>a+num(x.paidAmount),0),bal=received-paid;return `<div class="page"><h2>চালান → মাল গ্রহণ</h2><div class="panel"><label>পণ্য</label><select id="inProduct">${db.products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.unit)})</option>`).join('')}</select><label>চালান পরিমাণ</label><input id="inQty" type="number" min="0"><label>মাল গ্রহণ পরিমাণ</label><input id="receivedQty" type="number" min="0"><label>মাল গ্রহণের মোট মূল্য (৳)</label><input id="receivedAmount" type="number" min="0" value="0"><label>কোম্পানিকে আজ পরিশোধ (৳)</label><input id="companyPaid" type="number" min="0" value="0"><button class="btn primary" id="receive">মাল গ্রহণ সংরক্ষণ</button><p class="muted">মাল গ্রহণের পরিমাণ General Stock-এ যোগ হবে। পণ্যের ক্রয়মূল্য × গৃহীত পরিমাণ থেকে মাল গ্রহণের টাকা হিসাব হবে।</p></div><div class="company-ledger"><h3>কোম্পানির মাসিক হিসাব · ${new Date().toLocaleDateString('bn-BD',{month:'long',year:'numeric'})}</h3><div class="company-ledger-grid"><div>সর্বমোট মাল গ্রহণ<strong>${money(received)}</strong></div><div>কোম্পানিকে পরিশোধ<strong>${money(paid)}</strong></div><div class="company-balance">${bal>=0?'কোম্পানি পাবে':'আমি পাব'}<strong>${money(Math.abs(bal))}</strong></div></div><small>এ হিসাব নতুন করে সংরক্ষিত লেনদেন থেকে গণনা করা হয়; পুরোনো companyReceivable সেটিং অপরিবর্তিত আছে।</small></div></div>`}
-function distribution(){return `<div class="page"><h2>DSR-কে মাল প্রদান</h2><div class="panel"><label>DSR</label><select id="distDsr">${Object.entries(db.dsrs).map(([id,d])=>`<option value="${esc(id)}">${esc(d.name)}</option>`).join('')}</select><label>পণ্য</label><select id="distProduct">${db.products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.unit)})</option>`).join('')}</select><label>পরিমাণ</label><input id="distQty" type="number" min="0"><button class="btn primary" id="giveStock">প্রদান সংরক্ষণ</button><p class="muted">প্রদান করলে General Stock কমবে এবং DSR Stock বাড়বে।</p></div></div>`}
-function scanner(){return `<div class="page"><h2>স্ক্যানার</h2><div class="panel"><input type="file" accept="image/*" capture="environment" id="scanImage"><p class="muted">ক্যামেরা/ছবি থেকে চালান স্ক্যানের প্রস্তুতি।</p><div id="scanOut"></div><div class="notice">OCR API না দিলে স্ক্যান কাজ করবে না (Settings → ৯)। স্ক্যান ফল যাচাই ছাড়া হিসাবে পোস্ট হবে না।</div></div></div>`}
+  let db = fresh(),
+    current = null,
+    page = "dashboard",
+    selectedDsr = "",
+    selectedDate = today(),
+    stockTab = "general",
+    reportType = "dsr",
+    reportFrom = today().slice(0, 8) + "01",
+    reportTo = today();
+  try {
+    const raw = JSON.parse(
+      localStorage.getItem(KEY) ||
+        localStorage.getItem("shahin_app_data_v1") ||
+        "null",
+    );
+    if (raw) {
+      db = { ...fresh(), ...raw };
+      db.settings = { ...fresh().settings, ...(raw.settings || {}) };
+      db.permissions = { ...fresh().permissions, ...(raw.permissions || {}) };
+      db.dsrStocks = db.dsrStocks || {};
+      db.dsrs = Array.isArray(db.dsrs)
+        ? Object.fromEntries(
+            db.dsrs.map((d, i) => [d.id || "legacy_dsr_" + i, d]),
+          )
+        : db.dsrs || {};
+      db.dealers = db.dealers || {};
+      if (
+        !Object.keys(db.dealers).length &&
+        (db.dealer?.pin || raw.dealerPin)
+      ) {
+        const oldD = {
+          name: db.dealer?.name || raw.dealerName || "Dealer",
+          area: db.dealer?.area || raw.dealerArea || "",
+          pin: db.dealer?.pin || raw.dealerPin,
+        };
+        db.dealers.dealer_legacy = oldD;
+      }
+      db.entries = db.entries || {};
+      db.companyLedger = Array.isArray(db.companyLedger)
+        ? db.companyLedger
+        : [];
+      db.products = (db.products || []).map((p) => ({
+        ...p,
+        generalStock: p.generalStock ?? p.stock ?? 0,
+        unit: UNITS.includes(p.unit) ? p.unit : "পিস",
+      }));
+      if (raw.dealerPin && !db.dealer.pin) db.dealer.pin = raw.dealerPin;
+      if (raw.dealerName && !db.dealer.name) db.dealer.name = raw.dealerName;
+    }
+  } catch {}
+  applyProductMaster();
+  const LOCAL_MIGRATION_KEY = "shahin_precloud_admin_snapshot_v1";
+  function migrationSnapshot() {
+    try {
+      return JSON.parse(localStorage.getItem(LOCAL_MIGRATION_KEY) || "null");
+    } catch {
+      return null;
+    }
+  }
+  function saveMigrationSnapshot(force = false) {
+    try {
+      if (force || !migrationSnapshot()) {
+        localStorage.setItem(
+          LOCAL_MIGRATION_KEY,
+          JSON.stringify({ savedAt: new Date().toISOString(), data: db }),
+        );
+      }
+    } catch (e) {
+      console.warn("Local migration snapshot could not be saved:", e.message);
+    }
+  }
+  function migrationCounts(data) {
+    return {
+      products: Array.isArray(data?.products) ? data.products.length : 0,
+      dsrs: Object.keys(data?.dsrs || {}).length,
+      entries: Object.keys(data?.entries || {}).length,
+      expenses: Array.isArray(data?.expenses) ? data.expenses.length : 0,
+      banners: Array.isArray(data?.banners)
+        ? data.banners.length
+        : (data?.settings?.banners || []).length,
+    };
+  }
+  function downloadJson(data, name) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      }),
+      a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1200);
+  }
+  function normalizeCloudData(payload) {
+    const raw = payload || {};
+    const next = { ...fresh(), ...raw };
+    next.settings = { ...fresh().settings, ...(raw.settings || {}) };
+    next.permissions = { ...fresh().permissions, ...(raw.permissions || {}) };
+    next.dealers = raw.dealers || {};
+    next.dsrs = Array.isArray(raw.dsrs)
+      ? Object.fromEntries(
+          raw.dsrs.map((d, i) => [d.id || "legacy_dsr_" + i, d]),
+        )
+      : raw.dsrs || {};
+    next.dsrStocks = raw.dsrStocks || {};
+    next.entries = raw.entries || {};
+    next.expenses = Array.isArray(raw.expenses) ? raw.expenses : [];
+    next.receipts = Array.isArray(raw.receipts) ? raw.receipts : [];
+    next.companyLedger = Array.isArray(raw.companyLedger)
+      ? raw.companyLedger
+      : [];
+    next.products = Array.isArray(raw.products)
+      ? raw.products
+      : fresh().products;
+    next.banners = Array.isArray(raw.banners) ? raw.banners : [];
+    return next;
+  }
+  async function migrateLocalAdminDataToCloud() {
+    if (current?.role !== "admin" || cloudRole !== "admin" || !cloudToken)
+      throw Error("প্রথমে Cloud PIN দিয়ে Admin হিসেবে লগইন করুন");
+    const snap = migrationSnapshot();
+    if (!snap?.data)
+      throw Error("এই ডিভাইসের পুরোনো Local Data Snapshot পাওয়া যায়নি");
+    const counts = migrationCounts(snap.data);
+    if (
+      !confirm(
+        `এই ডিভাইসের আগের Local Admin Data Cloud-এর বর্তমান ডেটা প্রতিস্থাপন করবে।\n\nপণ্য: ${counts.products}\nDSR: ${counts.dsrs}\nহিসাব Entry: ${counts.entries}\nখরচ: ${counts.expenses}\nব্যানার: ${counts.banners}\n\nআগে বর্তমান Cloud ডেটার Backup ডাউনলোড হবে। তারপর Local Data Cloud-এ আপলোড হবে। চালাবেন?`,
+      )
+    )
+      return;
+    downloadJson(
+      db,
+      "shahin-cloud-before-local-migration-" + today() + ".json",
+    );
+    db = normalizeCloudData(snap.data);
+    localStorage.setItem(KEY, JSON.stringify(db));
+    clearTimeout(cloudPushTimer);
+    cloudDirty = true;
+    cloudChangeSeq++;
+    await cloudPushNow();
+    alert(
+      "এই ডিভাইসের পুরোনো Admin Data Cloud-এ আপলোড হয়েছে। অন্য ডিভাইসে একই PIN দিয়ে আবার লগইন করুন।",
+    );
+    render();
+  }
+  let cloudCfg = {
+      url: "https://nppcwqqdmueztxhkegkj.supabase.co",
+      key: "sb_publishable_OUF_WxngGHnhfkvl0IBIhg_3jfrQFy2",
+    },
+    cloudToken = "",
+    cloudRole = "",
+    cloudRevision = 0,
+    cloudUpdatedAt = "",
+    cloudPulling = false,
+    cloudWriting = false,
+    cloudDirty = false,
+    cloudChangeSeq = 0,
+    cloudPushTimer = null,
+    cloudPollTimer = null;
+  try {
+    cloudCfg = {
+      ...cloudCfg,
+      ...JSON.parse(localStorage.getItem("shahin_cloud_config") || "{}"),
+    };
+  } catch {}
+  function cleanCloudUrl(v) {
+    return String(v || "")
+      .trim()
+      .replace(/\/$/, "");
+  }
+  async function cloudRpc(name, args = {}) {
+    if (!cloudCfg.url || !cloudCfg.key)
+      throw Error("Cloud URL ও Publishable/anon key সেট করা হয়নি");
+    const r = await fetch(
+      cleanCloudUrl(cloudCfg.url) + "/rest/v1/rpc/" + name,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: cloudCfg.key,
+          Authorization: "Bearer " + cloudCfg.key,
+        },
+        body: JSON.stringify(args),
+      },
+    );
+    const t = await r.text();
+    let d;
+    try {
+      d = JSON.parse(t);
+    } catch {
+      d = t;
+    }
+    if (!r.ok) throw Error(d?.message || d?.hint || "HTTP " + r.status);
+    return d;
+  }
+  function cloudSetConfig(url, key) {
+    cloudCfg = { url: cleanCloudUrl(url), key: String(key || "").trim() };
+    localStorage.setItem("shahin_cloud_config", JSON.stringify(cloudCfg));
+  }
+  function cloudStartPolling() {
+    clearInterval(cloudPollTimer);
+    if (!cloudToken) return;
+    cloudPollTimer = setInterval(() => cloudPull(false), 2500);
+  }
+  async function cloudPull(force = false) {
+    if (!cloudToken || cloudPulling || cloudWriting || document.hidden) return;
+    if (cloudDirty && !force) return;
+    const pullSeq = cloudChangeSeq;
+    cloudPulling = true;
+    try {
+      const d = await cloudRpc("shahin_cloud_read", { p_token: cloudToken });
+      if (
+        d?.payload &&
+        Number(d.revision) > cloudRevision &&
+        pullSeq === cloudChangeSeq &&
+        !cloudDirty
+      ) {
+        db = normalizeCloudData(d.payload);
+        localStorage.setItem(KEY, JSON.stringify(db));
+        cloudRevision = Number(d.revision);
+        cloudUpdatedAt = d.updated_at || "";
+        cloudDirty = false;
+        if (current) render();
+      }
+    } catch (e) {
+      console.warn("Cloud pull:", e.message);
+      const el = $("#cloudStatus");
+      if (el) el.textContent = "Cloud read error: " + e.message;
+    } finally {
+      cloudPulling = false;
+    }
+  }
+  async function cloudPush() {
+    if (!cloudToken) return;
+    if (cloudPulling || cloudWriting) {
+      scheduleCloudPush();
+      return;
+    }
+    cloudWriting = true;
+    const seq = cloudChangeSeq;
+    try {
+      const d = await cloudRpc("shahin_cloud_write", {
+        p_token: cloudToken,
+        p_payload: db,
+      });
+      cloudRevision = Number(d?.revision || cloudRevision);
+      cloudUpdatedAt = d?.updated_at || cloudUpdatedAt;
+      if (seq === cloudChangeSeq) cloudDirty = false;
+      const el = $("#cloudStatus");
+      if (el)
+        el.textContent =
+          "সিঙ্ক সম্পন্ন · Revision " +
+          cloudRevision +
+          " · " +
+          (cloudUpdatedAt || "");
+    } catch (e) {
+      console.warn("Cloud push:", e.message);
+      const el = $("#cloudStatus");
+      if (el) el.textContent = "Cloud sync error: " + e.message;
+    } finally {
+      cloudWriting = false;
+      if (cloudDirty) scheduleCloudPush();
+    }
+  }
+  function scheduleCloudPush() {
+    if (!cloudToken) return;
+    cloudDirty = true;
+    cloudChangeSeq++;
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(cloudPush, 500);
+  }
+  async function cloudPushNow() {
+    if (!cloudToken || cloudRole !== "admin")
+      throw Error(
+        "Dealer Account অন্য ডিভাইসে চালু করতে Admin-কে Cloud Login করতে হবে",
+      );
+    clearTimeout(cloudPushTimer);
+    cloudDirty = true;
+    cloudChangeSeq++;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (!cloudPulling && !cloudWriting) {
+        await cloudPush();
+        if (!cloudDirty) return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    throw Error(
+      "Cloud upload নিশ্চিত করা যায়নি। ইন্টারনেট ও Cloud Sync পরীক্ষা করে আবার চেষ্টা করুন",
+    );
+  }
+  async function syncDealerMutation(action) {
+    try {
+      await cloudPushNow();
+      alert(
+        action +
+          " এবং Cloud-এ সংরক্ষণ সম্পন্ন হয়েছে। এখন অন্য ডিভাইসে Dealer PIN দিয়ে লগইন করা যাবে।",
+      );
+      return true;
+    } catch (e) {
+      alert(
+        action +
+          " এই ডিভাইসে সংরক্ষিত হয়েছে, কিন্তু Cloud-এ পাঠানো যায়নি। Admin Cloud Login, ইন্টারনেট ও Cloud Sync পরীক্ষা করে Settings থেকে “এখনই Cloud-এ আপলোড” চাপুন।\n\nকারণ: " +
+          e.message,
+      );
+      return false;
+    }
+  }
+  async function cloudPullNow() {
+    if (!cloudToken) throw Error("আগে PIN দিয়ে Cloud Login করুন");
+    if (
+      cloudDirty &&
+      !confirm(
+        "এই ডিভাইসে সেভ না হওয়া পরিবর্তন Cloud থেকে নামালে বাদ যাবে। চালিয়ে যাবেন?",
+      )
+    )
+      return;
+    cloudDirty = false;
+    await cloudPull(true);
+  }
+  async function cloudBootstrap() {
+    const pin = $("#loginPin")?.value || MASTER_ADMIN_PIN;
+    if (!/^\d{6,12}$/.test(pin)) throw Error("Admin PIN দিন (৬–১২ সংখ্যা)");
+    const d = await cloudRpc("shahin_cloud_bootstrap", {
+      p_pin: pin,
+      p_payload: db,
+    });
+    if (!d?.token) throw Error(d?.message || "Cloud initialize হয়নি");
+    cloudToken = d.token;
+    cloudRole = "admin";
+    cloudDirty = false;
+    sessionStorage.setItem("shahin_cloud_token", cloudToken);
+    cloudRevision = Number(d.revision || 1);
+    saveAuth({ role: "admin", cloud: true });
+    cloudStartPolling();
+    return d;
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(db));
+      if (!cloudToken) saveMigrationSnapshot(true);
+      scheduleCloudPush();
+      return true;
+    } catch (e) {
+      alert(
+        "ডেটা সংরক্ষণ করা যায়নি। Browser Storage পূর্ণ হতে পারে। ব্যাকআপ নিন বা ব্যানারের ছবি ছোট করুন।",
+      );
+      return false;
+    }
+  }
+  const IDLE_LIMIT = 30 * 60 * 1000;
+  function getAuth() {
+    try {
+      const a = JSON.parse(sessionStorage.getItem(AUTH) || "null");
+      if (!a) return null;
+      const last = Number(a.lastActivity || 0);
+      if (!last || Date.now() - last >= IDLE_LIMIT) {
+        sessionStorage.removeItem(AUTH);
+        return null;
+      }
+      return a;
+    } catch {
+      return null;
+    }
+  }
+  function saveAuth(a) {
+    a.lastActivity = Date.now();
+    current = a;
+    sessionStorage.setItem(AUTH, JSON.stringify(a));
+  }
+  function touchSession() {
+    if (!current) return;
+    current.lastActivity = Date.now();
+    sessionStorage.setItem(AUTH, JSON.stringify(current));
+  }
+  function checkSession() {
+    if (!current) return;
+    const a = getAuth();
+    if (!a) {
+      current = null;
+      $("#app").classList.add("hidden");
+      $("#login").classList.remove("hidden");
+      $("#loginPin").value = "";
+      $("#loginMsg").textContent =
+        "নিরাপত্তার কারণে ৩০ মিনিট নিষ্ক্রিয় থাকায় লগআউট হয়েছে।";
+      loginMode();
+      return;
+    }
+    current = a;
+  }
+  try {
+    cloudToken = sessionStorage.getItem("shahin_cloud_token") || "";
+  } catch {}
+  let pageHistory = [];
+  function go(p) {
+    if (p === "logout") {
+      sessionStorage.removeItem(AUTH);
+      current = null;
+      page = "dashboard";
+      pageHistory = [];
+      history.replaceState({ shahin: true, page: "dashboard" }, "", "#home");
+      $("#app").classList.add("hidden");
+      $("#login").classList.remove("hidden");
+      $("#loginPin").value = "";
+      $("#loginMsg").textContent = "";
+      loginMode();
+      return;
+    }
+    if (["intake", "distribution"].includes(p) && current?.role !== "admin") {
+      alert("মাল গ্রহণ ও DSR-কে মাল প্রদান শুধু Admin করতে পারবেন");
+      return;
+    }
+    if (p === "dsr" && current?.role !== "admin" && !db.permissions.dsrView) {
+      alert("আপনার DSR Statement দেখার অনুমতি নেই");
+      return;
+    }
+    if (p === "settings" && current?.role !== "admin") {
+      alert("শুধু Admin Settings ব্যবহার করতে পারবেন।");
+      return;
+    }
+    if (
+      p === "accounts" &&
+      current?.role !== "admin" &&
+      !db.permissions.accounts
+    ) {
+      alert("অ্যাকাউন্ট দেখার অনুমতি নেই");
+      return;
+    }
+    if (
+      p === "products" &&
+      current?.role !== "admin" &&
+      !db.permissions.products
+    ) {
+      alert("পণ্য দেখার অনুমতি নেই");
+      return;
+    }
+    if (p === "stock" && current?.role !== "admin" && !db.permissions.stock) {
+      alert("স্টক দেখার অনুমতি নেই");
+      return;
+    }
+    if (
+      p === "expenses" &&
+      current?.role !== "admin" &&
+      !db.permissions.expenses
+    ) {
+      alert("খরচ দেখার অনুমতি নেই");
+      return;
+    }
+    if (
+      p === "reports" &&
+      current?.role !== "admin" &&
+      !db.permissions.reports
+    ) {
+      alert("রিপোর্ট দেখার অনুমতি নেই");
+      return;
+    }
+    if (page !== p) {
+      pageHistory.push(page);
+      history.pushState(
+        { shahin: true, page: p },
+        "",
+        "#" + encodeURIComponent(p),
+      );
+    }
+    page = p;
+    render();
+  }
+  async function login() {
+    const pin = $("#loginPin").value.trim(),
+      msg = $("#loginMsg");
+    if (!/^\d{6,12}$/.test(pin)) {
+      msg.textContent = "৬–১২ সংখ্যার PIN লিখুন।";
+      return;
+    }
+    if (cloudCfg.url && cloudCfg.key) {
+      if (pin === MASTER_ADMIN_PIN) saveMigrationSnapshot();
+      msg.textContent = "Cloud থেকে PIN যাচাই হচ্ছে…";
+      try {
+        const d = await cloudRpc("shahin_cloud_login_pin", { p_pin: pin });
+        if (!d?.token || !["admin", "dealer"].includes(d.role))
+          throw Error(d?.message || "PIN সঠিক নয়");
+        const role = d.role;
+        cloudToken = d.token;
+        cloudRole = role;
+        cloudDirty = false;
+        sessionStorage.setItem("shahin_cloud_token", cloudToken);
+        cloudRevision = Number(d.revision || 0);
+        const state = await cloudRpc("shahin_cloud_read", {
+          p_token: cloudToken,
+        });
+        if (state?.payload) {
+          db = normalizeCloudData(state.payload);
+          localStorage.setItem(KEY, JSON.stringify(db));
+          cloudRevision = Number(state.revision || cloudRevision);
+        }
+        saveAuth({ role, cloud: true });
+        showApp();
+        cloudStartPolling();
+        return;
+      } catch (e) {
+        if (pin === MASTER_ADMIN_PIN) {
+          cloudToken = "";
+          cloudRole = "";
+          sessionStorage.removeItem("shahin_cloud_token");
+          const cloudProblem =
+            /CLOUD_NOT_INITIALIZED|Could not find the function|does not exist|PGRST202|schema cache|PIN incorrect|account not found/i.test(
+              e.message,
+            );
+          msg.textContent = cloudProblem
+            ? "প্রথম Cloud setup বাকি বা Cloud Login প্রস্তুত নয়। Admin Local Mode চালু হয়েছে—Settings → Cloud Sync থেকে Initialize করুন।"
+            : "Cloud সংযোগ পাওয়া যায়নি। Admin Local Mode চালু হয়েছে; Cloud Sync পরে Settings থেকে চালু করুন।";
+          saveAuth({ role: "admin" });
+          showApp();
+          return;
+        }
+        msg.textContent = "PIN Login ব্যর্থ: " + e.message;
+        return;
+      }
+    }
+    if (pin === MASTER_ADMIN_PIN || pin === db.adminPin) {
+      saveAuth({ role: "admin" });
+      showApp();
+      return;
+    }
+    const found =
+      Object.entries(db.dealers || {}).find(([, d]) => d.pin === pin) ||
+      (db.dealer?.pin === pin ? ["dealer_legacy", db.dealer] : null);
+    if (found) {
+      saveAuth({
+        role: "dealer",
+        dealerId: found[0],
+        dealerName: found[1].name,
+      });
+      showApp();
+    } else
+      msg.textContent = "PIN সঠিক নয় অথবা Dealer Account Cloud-এ তৈরি হয়নি।";
+  }
+  $("#loginBtn").onclick = login;
+  $("#loginPin").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") login();
+  });
+  function loginMode() {
+    $("#setupBox").classList.add("hidden");
+    $("#loginBox").classList.remove("hidden");
+    $("#setupNote").classList.add("hidden");
+  }
+  $("#setupBtn").onclick = () => {
+    const p = $("#newPin").value.trim(),
+      q = $("#newPin2").value.trim(),
+      m = $("#loginMsg");
+    if (!/^\d{6,12}$/.test(p)) {
+      m.textContent = "PIN ৬ থেকে ১২টি সংখ্যা হতে হবে।";
+      return;
+    }
+    if (p !== q) {
+      m.textContent = "দুই PIN মিলছে না।";
+      return;
+    }
+    db.adminPin = p;
+    db.setup = true;
+    audit("Admin PIN তৈরি");
+    save();
+    m.textContent = "";
+    saveAuth({ role: "admin" });
+    showApp();
+  };
+  loginMode();
+  history.replaceState({ shahin: true, page: "dashboard" }, "", "#home");
+  history.pushState(
+    { shahin: true, guard: true, page: "dashboard" },
+    "",
+    "#app",
+  );
+  window.addEventListener("popstate", () => {
+    if (!current) {
+      history.pushState(
+        { shahin: true, guard: true, page: "dashboard" },
+        "",
+        "#app",
+      );
+      return;
+    }
+    if (pageHistory.length) {
+      page = pageHistory.pop();
+      render();
+    } else {
+      page = "dashboard";
+      render();
+    }
+    history.pushState({ shahin: true, guard: true, page }, "", "#app");
+  });
+  [
+    "pointerdown",
+    "keydown",
+    "touchstart",
+    "click",
+    "input",
+    "change",
+    "scroll",
+  ].forEach((ev) =>
+    document.addEventListener(
+      ev,
+      () => {
+        if (!document.hidden) touchSession();
+      },
+      { passive: true },
+    ),
+  );
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      /* preserve last active timestamp */
+    } else checkSession();
+  });
+  window.addEventListener("pageshow", checkSession);
+  window.addEventListener("focus", checkSession);
+  const sessionGuard = setInterval(checkSession, 15000);
+  $("#scanBtn").onclick = () => go("scanner");
+  $("#menuBtn").onclick = () => go("more");
+  $("#targetOpen").onclick = () => go("target");
+  $("#supportBtn").onclick = () => go("support");
+  $$(".bottom-nav button").forEach(
+    (b) => (b.onclick = () => go(b.dataset.page)),
+  );
+  function entryKey(id, date) {
+    return id + "_" + date;
+  }
+  function getEntry(id, date) {
+    return db.entries[entryKey(id, date)] || null;
+  }
+  function previousDue(id, date) {
+    const dates = Object.keys(db.entries)
+      .filter((k) => k.startsWith(id + "_"))
+      .map((k) => k.slice(id.length + 1))
+      .filter((d) => d < date)
+      .sort();
+    return dates.length
+      ? sn(db.entries[entryKey(id, dates[dates.length - 1])]?.totalDue)
+      : num(db.dsrs[id]?.openingDue);
+  }
+  function openingFor(id, date, pid) {
+    const e = getEntry(id, date);
+    if (e && e.opening && e.opening[pid] != null) return num(e.opening[pid]);
+    if (e && e.rows && e.rows[pid] && e.rows[pid].prev != null)
+      return num(e.rows[pid].prev);
+    return num(db.dsrStocks[id]?.[pid]);
+  }
+  function calcRow(id, date, p) {
+    const e = getEntry(id, date) || { rows: {} };
+    const r = e.rows?.[p.id] || {};
+    const opening = openingFor(id, date, p.id),
+      issue = num(r.issue),
+      available = opening + issue,
+      ret = num(r.ret),
+      damage = num(r.damage),
+      sale = Math.max(0, available - ret);
+    return {
+      opening,
+      issue,
+      available,
+      ret,
+      damage,
+      sale,
+      rate: num(p.sell),
+      total: sale * num(p.sell),
+    };
+  }
+  function latestDue(f) {
+    const m = {};
+    Object.entries(db.entries).forEach(([k, e]) => {
+      const i = k.lastIndexOf("_"),
+        id = k.slice(0, i),
+        d = k.slice(i + 1);
+      if (f && !f(d)) return;
+      if (!m[id] || d > m[id].d) m[id] = { d, v: sn(e.totalDue) };
+    });
+    return Object.values(m).reduce((s, x) => s + x.v, 0);
+  }
+  function allStats() {
+    const es = Object.values(db.entries),
+      sales = es.reduce((s, e) => s + num(e.totalSales), 0),
+      deposit = es.reduce((s, e) => s + num(e.deposit), 0),
+      due = latestDue(),
+      stock = db.products.reduce(
+        (s, p) => s + num(p.generalStock) * num(p.buy),
+        0,
+      ),
+      profit = es.reduce((s, e) => s + num(e.profit), 0);
+    return {
+      sales,
+      deposit,
+      due,
+      stock,
+      profit,
+      company: num(db.companyReceivable),
+    };
+  }
+  function monthStats() {
+    const m = window.dashMonth || today().slice(0, 7),
+      es = Object.entries(db.entries)
+        .filter(
+          ([k]) =>
+            k.endsWith("") && k.slice(k.lastIndexOf("_") + 1).startsWith(m),
+        )
+        .map((x) => x[1]);
+    return {
+      sales: es.reduce((s, e) => s + num(e.totalSales), 0),
+      deposit: es.reduce((s, e) => s + num(e.deposit), 0),
+      due: latestDue((d) => d.startsWith(m)),
+    };
+  }
+  function dashboard() {
+    const s = allStats(),
+      m = monthStats(),
+      dm = window.dashMonth || today().slice(0, 7),
+      pct = db.target ? Math.min(100, (m.sales / db.target) * 100) : 0;
+    $("#targetPercent").textContent = pct.toFixed(1) + "%";
+    const mo = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date();
+      d.setDate(1);
+      d.setMonth(d.getMonth() - i);
+      mo.push(
+        d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"),
+      );
+    }
+    const lab = (k) =>
+      new Date(k + "-01T00:00:00").toLocaleDateString("bn-BD", {
+        month: "long",
+        year: "numeric",
+      });
+    const cards = [
+      ["📈", "মাসিক বিক্রয়", m.sales, "c1", "reports"],
+      ["💵", "নগদ জমা", m.deposit, "c2", "reports"],
+      ["↩", "মোট বকেয়া", m.due, "c3", "reports"],
+      ["📦", "স্টক মূল্য", s.stock, "c4", "stock"],
+      ["🏢", "কোম্পানির পাওনা", s.company, "c5", "accounts"],
+      ["💰", "মোট লাভ", s.profit, "c6", "reports"],
+    ];
+    const acts = [
+      ["dsr", "♟", "DSR হিসাব"],
+      ["products", "▦", "পণ্য"],
+      ["stock", "▤", "স্টক"],
+      ["accounts", "♙", "অ্যাকাউন্ট"],
+      ["intake", "📥", "মাল গ্রহণ"],
+      ["distribution", "🚚", "DSR-কে মাল"],
+      ["reports", "📊", "রিপোর্ট"],
+      ["expenses", "▣", "খরচ"],
+    ];
+    return `<div class="page dashboard-page premium-dash"><div class="dash-head"><div class="dash-hello"><small>স্বাগতম</small><h2>ড্যাশবোর্ড</h2></div><select id="dashMonth" class="mon-sel">${mo.map((k) => `<option value="${k}" ${k === dm ? "selected" : ""}>${lab(k)}</option>`).join("")}</select></div><div class="cards">${cards.map(([ic, l, v, c, g]) => `<button class="stat ${c}" data-go="${g}"><i>${ic}</i><span class="k">${l}</span><strong>${money(v)}</strong></button>`).join("")}</div><div class="quick-wrap"><div class="sec-title">দ্রুত কাজ</div><div class="quick">${acts.map(([g, ic, l]) => `<button data-go="${g}"><span>${ic}</span>${l}</button>`).join("")}</div></div>${bannerHtml()}<div class="progress target-card"><div class="target-top"><b>মাসিক ডিলার টার্গেট</b><em class="pgp">${pct.toFixed(0)}%</em></div><div class="pg3"><span>টার্গেট<br><b>${money(db.target)}</b></span><span>অর্জন<br><b>${money(m.sales)}</b></span><span>বাকি<br><b>${money(Math.max(0, db.target - m.sales))}</b></span></div><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
+  }
+  function dsr() {
+    const ids = Object.keys(db.dsrs).filter((x) => db.dsrs[x].active !== false),
+      id =
+        (selectedDsr && db.dsrs[selectedDsr]?.active !== false
+          ? selectedDsr
+          : ids[0]) || "",
+      d = db.dsrs[id],
+      e = getEntry(id, selectedDate) || {
+        rows: {},
+        deposit: 0,
+        damageValue: 0,
+        opening: {},
+      };
+    if (id && !selectedDsr) selectedDsr = id;
+    const canEdit =
+        current?.role === "admin" ||
+        (db.permissions.edit && db.permissions.dsrEdit),
+      rows = db.products
+        .filter((p) => p.active)
+        .map((p) => ({ p, ...calcRow(id, selectedDate, p) }));
+    const totalSales = rows.reduce((s, r) => s + r.total, 0),
+      todayDeposit = num(e.deposit),
+      prev =
+        e.previousDue != null
+          ? sn(e.previousDue)
+          : previousDue(id, selectedDate),
+      net = Math.max(0, totalSales - num(e.damageValue)),
+      todayDue = net - todayDeposit,
+      totalDue = prev + todayDue;
+    return `<section class="dsr-screen"><div class="dsr-top"><div class="dsr-select-row"><div class="field"><label>DSR নির্বাচন</label><select id="dsrSelect">${ids.length ? ids.map((x) => `<option value="${esc(x)}" ${x === id ? "selected" : ""}>${esc(db.dsrs[x].name)}</option>`).join("") : '<option value="">Account পেজ থেকে DSR তৈরি করুন</option>'}</select></div><div class="field"><label>তারিখ</label><input type="date" id="dsrDate" value="${selectedDate}"></div></div><div class="dsr-identity"><b>DSR: ${d ? esc(d.name) : "নির্বাচন করা হয়নি"}</b><span>এলাকা: ${d ? esc(d.area || "—") : "—"}</span></div></div><div class="dsr-table-scroll"><table class="dsr-table"><thead><tr><th>#</th><th>পণ্যের নাম</th><th>পূর্বের স্টক</th><th>আজকের প্রদান</th><th>সর্বমোট প্রাপ্ত স্টক</th><th>ফেরত</th><th>বিক্রি</th><th>রেট</th><th>মোট দাম</th></tr></thead><tbody>${rows
+      .map((r, i) => {
+        const raw = e.rows?.[r.p.id] || {};
+        return `<tr data-open="${r.opening}" data-rate="${r.rate}"><td>${i + 1}</td><td class="name">${esc(r.p.name)}</td><td>${r.opening}</td><td><input type="number" min="0" step="any" data-id="${r.p.id}" data-k="issue" value="${r.issue}" ${!d || !canEdit ? "disabled" : ""}></td><td class="cAvail">${r.available}</td><td><input type="number" min="0" step="any" data-id="${r.p.id}" data-k="ret" value="${r.ret}" ${!d || !canEdit ? "disabled" : ""}></td><td class="cS">${r.sale}</td><td>${money(r.rate)}</td><td class="cT">${money(r.total)}</td></tr>`;
+      })
+      .join(
+        "",
+      )}</tbody></table></div><div class="dsr-bottom" data-prev="${prev}"><div class="dsr-summary-top"><label>ড্যামেজ মূল্য <input id="damageValue" type="number" min="0" value="${num(e.damageValue)}" ${!d || !canEdit ? "disabled" : ""}></label><label>নগদ জমা <input id="deposit" type="number" min="0" value="${todayDeposit}" ${!d || !canEdit ? "disabled" : ""}></label></div><div class="summary-grid compact"><div class="summary">সর্বমোট বিক্রয়<strong id="sumGrossSales">${money(totalSales)}</strong></div><div class="summary">ড্যামেজ বাদে নিট বিক্রয়<strong id="sumSales">${money(net)}</strong></div><div class="summary">আজকের বকেয়া<strong id="sumTodayDue">${money(todayDue)}</strong></div><div class="summary">পূর্বের বকেয়া<strong>${money(prev)}</strong></div><div class="summary total-due">সর্বমোট বকেয়া<strong id="sumTotalDue">${money(totalDue)}</strong></div></div><div class="dsr-actions"><button class="btn primary" id="saveDsr" ${!d || !canEdit ? "disabled" : ""}>হিসাব সংরক্ষণ</button></div></div></section>`;
+  }
+  function products() {
+    const master = db.products
+      .filter((p) => !p.legacy)
+      .sort((a, b) => (Number(a.order) || 999) - (Number(b.order) || 999));
+    const legacy = db.products.filter((p) => p.legacy);
+    const rc = (v) =>
+      num(v) > 0 ? money(v) : '<span class="rate-unset">রেট বসান</span>';
+    return `<div class="page"><div class="page-title"><h2>পণ্য ব্যবস্থাপনা</h2><button class="btn success" id="newProduct">+ নতুন পণ্য</button></div><div class="panel"><input id="productSearch" placeholder="পণ্যের নাম খুঁজুন..."></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>ক্রয়মূল্য</th><th>বিক্রয়মূল্য</th><th>লাভ</th><th>General Stock</th><th>অ্যাকশন</th></tr></thead><tbody>${master.map((p, i) => `<tr><td>${i + 1}</td><td class="name">${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${rc(p.buy)}</td><td>${rc(p.sell)}</td><td>${num(p.buy) > 0 || num(p.sell) > 0 ? money(num(p.sell) - num(p.buy)) : '<span class="rate-unset">—</span>'}</td><td>${num(p.generalStock)}</td><td><button class="btn" data-editprod="${p.id}">✎</button> <button class="btn danger" data-delprod="${p.id}">×</button></td></tr>`).join("")}</tbody></table></div><div class="notice">মোট পণ্য: ${master.length} টি · একক: পাতা / পিস · প্রতিটি পণ্যের ক্রয় ও বিক্রয় রেট ✎ থেকে বসান</div>${legacy.length ? `<details class="legacy-box"><summary>পুরোনো পণ্য (${legacy.length}) — ডেটা ও লেনদেন সংরক্ষিত</summary><div class="table-wrap"><table><thead><tr><th>নাম</th><th>একক</th><th>স্টক</th><th>অ্যাকশন</th></tr></thead><tbody>${legacy.map((p) => `<tr><td class="name">${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${num(p.generalStock)}</td><td><button class="btn" data-editprod="${p.id}">✎</button></td></tr>`).join("")}</tbody></table></div></details>` : ""}</div>`;
+  }
+  function stock() {
+    const dsrIds = Object.keys(db.dsrs),
+      list =
+        stockTab === "general"
+          ? db.products.map((p) => ({ p, qty: num(p.generalStock) }))
+          : db.products.map((p) => ({
+              p,
+              qty: num(db.dsrStocks[window.stockDsr || dsrIds[0]]?.[p.id]),
+            }));
+    return `<div class="page"><h2>স্টক</h2><div class="stock-tabs"><button class="${stockTab === "general" ? "selected" : ""}" data-stocktab="general">General Stock</button><button class="${stockTab === "dsr" ? "selected" : ""}" data-stocktab="dsr">DSR Stock</button></div>${stockTab === "dsr" ? `<div class="field"><label>DSR নির্বাচন</label><select id="stockDsr">${dsrIds.length ? dsrIds.map((id) => `<option value="${id}" ${id === (window.stockDsr || dsrIds[0]) ? "selected" : ""}>${esc(db.dsrs[id].name)}</option>`).join("") : '<option value="">Account থেকে DSR তৈরি করুন</option>'}</select></div>` : ""}<div class="cards"><div class="stat">মোট পণ্য<strong>${db.products.length}</strong></div><div class="stat">স্টক মূল্য<strong>${money(list.reduce((s, x) => s + x.qty * num(x.p.buy), 0))}</strong></div></div><div class="toolbar"><button class="btn success" data-go="intake">চালান / মাল গ্রহণ</button><button class="btn primary" data-go="distribution">DSR-কে মাল প্রদান</button></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>পরিমাণ</th><th>ক্রয়মূল্য</th><th>মোট মূল্য</th></tr></thead><tbody>${list.map((x, i) => `<tr><td>${i + 1}</td><td class="name">${esc(x.p.name)}</td><td>${esc(x.p.unit)}</td><td>${x.qty}</td><td>${money(x.p.buy)}</td><td>${money(x.qty * x.p.buy)}</td></tr>`).join("")}</tbody></table></div><div class="notice">অবিক্রীত ফেরত মাল সংশ্লিষ্ট DSR Stock-এই থাকবে; General Stock-এ স্বয়ংক্রিয়ভাবে ফেরত যাবে না।</div></div>`;
+  }
+  function accounts() {
+    if (current?.role !== "admin")
+      return `<div class="page"><h2>অ্যাকাউন্ট তালিকা</h2><div class="panel"><b>Dealer</b>${
+        Object.values(db.dealers || {})
+          .map((d) => `<p>${esc(d.name)} · ${esc(d.area || "")}</p>`)
+          .join("") || "<p>কোনো Dealer নেই</p>"
+      }</div><div class="panel"><b>DSR</b>${
+        Object.values(db.dsrs || {})
+          .filter((d) => d.active !== false)
+          .map((d) => `<p>${esc(d.name)} · ${esc(d.area || "")}</p>`)
+          .join("") || "<p>কোনো DSR নেই</p>"
+      }</div></div>`;
+    return `<div class="page"><h2>অ্যাকাউন্ট ব্যবস্থাপনা</h2><div class="panel"><b>Dealer Account তৈরি</b><p class="muted">শুধু Admin ও Dealer লগইন থাকবে। প্রতিটি Dealer-এর আলাদা PIN থাকবে।</p><div class="field"><label>Dealer নাম</label><input id="dealerName" placeholder="Dealer-এর নাম"></div><div class="field"><label>Dealer PIN</label><input id="dealerPinInput" type="password" placeholder="PIN (কমপক্ষে ৬ সংখ্যা)"></div><div class="field"><label>এলাকা</label><input id="dealerArea" placeholder="এলাকা"></div><button class="btn primary" id="saveDealer">Dealer Account তৈরি</button><div class="dsr-list">${
+      Object.entries(db.dealers || {})
+        .map(
+          ([id, d]) =>
+            `<div class="list-row"><div><b>${esc(d.name)}</b><small>${esc(d.area || "")} · PIN সেট করা আছে</small></div><div><button class="btn" data-editdealer="${esc(id)}">এডিট</button> <button class="btn danger" data-deldealer="${esc(id)}">মুছুন</button></div></div>`,
+        )
+        .join("") || '<p class="muted">এখনো Dealer Account তৈরি হয়নি।</p>'
+    }</div></div><div class="panel"><div class="page-title"><b>DSR প্রোফাইল (Login/PIN নেই)</b><button class="btn success" id="addDsrAccount">+ নতুন DSR</button></div><div class="field"><label>DSR নাম</label><input id="dsrName" placeholder="DSR-এর নাম"></div><div class="field"><label>মোবাইল</label><input id="dsrMobile" inputmode="tel" placeholder="মোবাইল নম্বর"></div><div class="field"><label>এলাকা</label><input id="dsrArea" placeholder="এলাকা"></div><div class="field"><label>দৈনিক টার্গেট (৳)</label><input id="dsrDaily" type="number" min="0"></div><div class="field"><label>মাসিক টার্গেট (৳)</label><input id="dsrMonthly" type="number" min="0"></div><div class="dsr-list">${
+      Object.entries(db.dsrs)
+        .filter(([, d]) => d.active !== false)
+        .map(
+          ([id, d]) =>
+            `<div class="list-row"><div><b>${esc(d.name)}</b><small>${esc(d.area || "")} · ${esc(d.mobile || "")}</small></div><div><button class="btn" data-editdsr="${esc(id)}">এডিট</button> <button class="btn danger" data-deldsr="${esc(id)}">মুছুন</button></div></div>`,
+        )
+        .join("") || '<p class="muted">এখনো কোনো DSR তৈরি হয়নি।</p>'
+    }</div></div></div>`;
+  }
+  function expense() {
+    return `<div class="page"><h2>খরচ</h2><div class="panel"><div class="field"><label>DSR (ঐচ্ছিক)</label><select id="expDsr"><option value="">সাধারণ খরচ</option>${Object.entries(
+      db.dsrs,
+    )
+      .map(([id, d]) => `<option value="${esc(id)}">${esc(d.name)}</option>`)
+      .join(
+        "",
+      )}</select></div><div class="field"><label>খরচের ধরন</label><select id="expType"><option>পরিবহন</option><option>মেরামত</option><option>বেতন</option><option>অন্যান্য</option></select></div><div class="field"><label>টাকার পরিমাণ</label><input type="number" id="expAmount" min="0"></div><div class="field"><label>বিবরণ</label><input id="expNote"></div><button class="btn primary" id="saveExpense">খরচ সংরক্ষণ</button></div><div class="panel">মোট খরচ: <b>${money(db.expenses.reduce((s, e) => s + num(e.amount), 0))}</b></div>${[
+      ...db.expenses.entries(),
+    ]
+      .reverse()
+      .map(
+        ([i, e]) =>
+          `<div class="panel">${esc(e.date)} · ${esc(e.type)} · ${money(e.amount)}<div class="muted">${esc(e.note || "")}</div>${current?.role === "admin" ? `<div class="toolbar"><button class="btn" data-expedit="${i}">এডিট</button><button class="btn danger" data-expdel="${i}">মুছুন</button></div>` : ""}</div>`,
+      )
+      .join("")}</div>`;
+  }
+  const settingNames = [
+    "ব্যবসা ও কোম্পানির তথ্য",
+    "লক্ষ্যমাত্রা ও আর্থিক হিসাব",
+    "ব্যবহারকারী ও অনুমতি",
+    "পণ্য ও মজুত ব্যবস্থাপনা",
+    "হিসাব ও লেনদেন",
+    "নকশা ও প্রচার ব্যানার",
+    "প্রতিবেদন ও মুদ্রণ",
+    "প্রতিবেদন নকশা ও স্বাক্ষর",
+    "বিজ্ঞপ্তি ও সহায়তা",
+    "তথ্য ও ব্যাকআপ",
+    "নিরাপত্তা ও ইতিহাস",
+    "অ্যাপ ও সিস্টেম",
+    "উন্নত নিয়ন্ত্রণ",
+  ];
+  function settings() {
+    if (current.role !== "admin")
+      return '<div class="page"><div class="notice">শুধু Admin Settings ব্যবহার করতে পারবেন।</div></div>';
+    return `<div class="page"><div class="page-title"><h2>সেটিংস</h2><span class="pill">Admin Control</span></div><div class="settings-layout"><div class="settings-menu">${settingNames.map((n, i) => `<button class="setting-item ${window.settingIndex === i ? "active" : ""}" data-setting="${i}">${i + 1}. ${n} <span>›</span></button>`).join("")}</div><div class="panel" id="settingDetail">${settingDetail(window.settingIndex ?? 0)}</div></div></div>`;
+  }
+  function settingDetail(i) {
+    const s = db.settings;
+    let html = "";
+    switch (i) {
+      case 0:
+        html = `<label>অ্যাপের নাম</label><input id="cfgName" value="${esc(db.appName)}"><label>স্লোগান</label><input id="cfgSlogan" value="${esc(db.slogan)}"><label>কোম্পানির পাওনা (৳)</label><input id="cfgCompanyDue" type="number" value="${num(db.companyReceivable)}">`;
+        break;
+      case 1:
+        html = `<label>মাসিক Dealer Target (৳)</label><input id="cfgTarget" type="number" value="${num(db.target)}"><label>মুদ্রা চিহ্ন</label><input id="cfgCurrency" value="${esc(s.currency || "৳")}"><h4>DSR প্রতি টার্গেট (দৈনিক / মাসিক ৳)</h4>${
+          Object.entries(db.dsrs)
+            .map(
+              ([id, d]) =>
+                `<label>${esc(d.name)}</label><div class="row"><input type="number" min="0" data-dt="${esc(id)}" value="${num(d.dailyTarget)}" placeholder="দৈনিক"><input type="number" min="0" data-mt="${esc(id)}" value="${num(d.monthlyTarget)}" placeholder="মাসিক"></div>`,
+            )
+            .join("") ||
+          '<p class="muted">Account পেজ থেকে আগে DSR Profile তৈরি করুন।</p>'
+        }`;
+        break;
+      case 2:
+        html = `<p>Dealer-এর অনুমতি নিয়ন্ত্রণ করুন। Settings-এ প্রবেশাধিকার সবসময় শুধু Admin-এর থাকবে।</p>${[
+          ["view", "সাধারণ হিসাব দেখা"],
+          ["edit", "সাধারণ হিসাব সম্পাদনা"],
+          ["dsrView", "DSR Statement দেখা"],
+          ["dsrEdit", "DSR Statement সম্পাদনা"],
+          ["products", "পণ্য দেখা/ব্যবহার"],
+          ["stock", "স্টক দেখা"],
+          ["expenses", "খরচ দেখা"],
+          ["reports", "রিপোর্ট দেখা"],
+          ["accounts", "অ্যাকাউন্ট দেখা"],
+        ]
+          .map(
+            ([k, l]) =>
+              `<label class="toggle-row">${l}<input type="checkbox" id="perm_${k}" ${db.permissions[k] ? "checked" : ""}></label>`,
+          )
+          .join("")}`;
+        break;
+      case 3:
+        html = `<p>পণ্যের ইউনিট ও মূল্য Product পেজ থেকে নিয়ন্ত্রণ করুন। অনুমোদিত একক:</p><div class="unit-chips">${UNITS.map((x) => `<span>${x}</span>`).join("")}</div><label>নতুন পণ্যে ডিফল্ট সক্রিয়</label><select id="cfgProductActive"><option value="true">হ্যাঁ</option><option value="false">না</option></select>`;
+        break;
+      case 4:
+        html = `<p>হিসাবের নিয়ম</p><div class="notice">বিক্রয় পরিমাণ = (পূর্বের স্টক + আজকের প্রদান) − ফেরত। Damage Quantity নেই; নিচের Damage Amount শুধু টাকার হিসাবে সর্বমোট বিক্রয় থেকে বাদ হবে। নগদ জমা ও বকেয়া আলাদা হিসাব হবে।</div>${manualHtml()}<h4>ম্যানুয়াল প্রারম্ভিক বকেয়া (প্রথম Entry-র আগে)</h4>${Object.entries(
+          db.dsrs,
+        )
+          .map(
+            ([id, d]) =>
+              `<label>${esc(d.name)}</label><input type="number" min="0" data-od="${esc(id)}" value="${num(d.openingDue)}">`,
+          )
+          .join(
+            "",
+          )}<label>কোম্পানির পাওনা (৳)</label><input id="cfgCompanyDue2" type="number" value="${num(db.companyReceivable)}">`;
+        break;
+      case 5:
+        html = bannerSettings();
+        break;
+      case 6:
+        html = `<label>রিপোর্টের শিরোনাম</label><input id="cfgReportTitle" value="${esc(s.reportTitle || "DSR Statement")}"><label>সাবটাইটেল</label><input id="cfgReportSubtitle" value="${esc(s.reportSubtitle || "")}"><label>কোম্পানির নাম (Header)</label><input id="cfgRepCompany" value="${esc(s.reportCompany || "")}"><label>ঠিকানা</label><input id="cfgRepAddr" value="${esc(s.reportAddress || "")}"><label>মোবাইল/ইমেইল</label><input id="cfgRepPhone" value="${esc(s.reportPhone || "")}"><label>Header নোট</label><input id="cfgRepHead" value="${esc(s.reportHeaderNote || "")}"><label>Footer নোট</label><input id="cfgRepFoot" value="${esc(s.reportFooterNote || "")}"><h4>নতুন কাস্টম রিপোর্ট পেজ</h4><input id="crName" placeholder="রিপোর্টের নাম"><select id="crBase">${[
+          ["dsr", "DSR Sales"],
+          ["daily", "দৈনিক"],
+          ["weekly", "সাপ্তাহিক"],
+          ["monthly", "মাসিক"],
+          ["product", "পণ্যভিত্তিক"],
+          ["deposit", "জমা"],
+          ["due", "বকেয়া"],
+          ["stock", "স্টক"],
+          ["expense", "খরচ"],
+          ["profit", "লাভ-ক্ষতি"],
+          ["salary", "বেতন"],
+        ]
+          .map(([v, l]) => `<option value="${v}">${l}</option>`)
+          .join(
+            "",
+          )}</select><input id="crHead" placeholder="এই রিপোর্টের আলাদা Header (ঐচ্ছিক)"><button class="btn success" id="addCustom">+ রিপোর্ট পেজ যোগ</button>${(s.customReports || []).map((c) => `<div class="row"><span>${esc(c.name)} <small>(${esc(c.base)})</small></span><button class="btn" data-cdel="${esc(c.id)}">মুছুন</button></div>`).join("")}`;
+        break;
+      case 7:
+        html = `<label>স্বাক্ষরকারীর নাম (ঐচ্ছিক)</label><input id="cfgSignatureName" value="${esc(s.signatureName || "")}" placeholder="যেমন: MD. Shahin Khan"><label>স্বাক্ষরকারীর পদবি (ঐচ্ছিক)</label><input id="cfgSignatureRole" value="${esc(s.signatureRole || "")}" placeholder="যেমন: Manager / Director / অনুমোদিত স্বাক্ষর"><label>Manager স্বাক্ষর আপলোড</label><input id="cfgSignatureImage" type="file" accept="image/*"><label>রিপোর্ট লোগো আপলোড</label><input id="cfgReportLogo" type="file" accept="image/*"><div class="notice">DSR-এর স্বাক্ষরের জায়গা ফাঁকা থাকবে—হাতে স্বাক্ষরের জন্য।</div>${s.signatureImage ? '<img class="signature-preview" src="' + s.signatureImage + '" alt="Signature">' : ""}${s.reportLogo ? '<img class="signature-preview" src="' + s.reportLogo + '" alt="Report logo">' : ""}`;
+        break;
+      case 8:
+        html = `<label>নোটিফিকেশন</label><select id="cfgNotifications"><option value="true" ${s.notifications ? "selected" : ""}>চালু</option><option value="false" ${!s.notifications ? "selected" : ""}>বন্ধ</option></select><label>সাপোর্ট এজেন্টের নাম</label><input id="cfgAgentName" value="${esc(s.agentName || "Shahin Assistant")}" placeholder="যেমন: Shahin Khan"><label>AI Support-এর পরিচিতি</label><textarea id="cfgAiNote">${esc(s.aiNote || "")}</textarea><h4>Scanner / OCR API</h4><label>API URL</label><input id="cfgScanUrl" value="${esc(s.scannerApiUrl || "")}" placeholder="OCR সার্ভারের Endpoint"><label>API Key</label><input id="cfgScanKey" type="password" value="${esc(s.scannerApiKey || "")}"><div class="notice">OCR আলাদা সেবা। এখন ফাঁকা রাখলেও AI Support চলবে; Scanner চালাতে আলাদা OCR সার্ভার লাগবে।</div><h4>Support AI — Google Gemini</h4><label>Gemini API URL</label><input id="cfgAiUrl" value="${esc(s.aiApiUrl || "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent")}" placeholder="Gemini generateContent URL"><label>Gemini API Key</label><input id="cfgAiKey" type="password" value="${esc(s.aiApiKey || "")}" placeholder="নতুন API Key এখানে দিন"><label>Model</label><input id="cfgAiModel" value="${esc(s.aiModel || "gemini-flash-latest")}" placeholder="gemini-flash-latest"><button class="btn success" id="testGeminiBtn" type="button">Gemini সংযোগ পরীক্ষা</button><p id="geminiTestStatus" class="muted">URL, Key ও Model সংরক্ষণ করে তারপর সংযোগ পরীক্ষা করুন।</p><div class="notice">এই সংস্করণে Gemini-র সরাসরি generateContent Request/Response যুক্ত আছে। API Key এই Browser-এর লোকাল সেটিংসে থাকবে; এটি প্রকাশ্য ওয়েব অ্যাপে পুরোপুরি গোপন থাকে না। আগে প্রকাশিত Key বাতিল করে নতুন Key ব্যবহার করুন।</div>`;
+        break;
+      case 9:
+        html = `<button class="btn primary" id="backupBtn">JSON ব্যাকআপ ডাউনলোড</button><label>ব্যাকআপ পুনরুদ্ধার</label><input id="restoreFile" type="file" accept="application/json"><p class="muted">ব্যাকআপ ফাইল নিরাপদ স্থানে রাখুন। Restore করলে বর্তমান ডেটা প্রতিস্থাপিত হবে।</p>`;
+        break;
+      case 10:
+        html = `<label>Admin PIN (স্থায়ী)</label><input value="612600" readonly><p class="muted">Admin প্রবেশের নির্ধারিত PIN: 612600। এই PIN এই সংস্করণে পরিবর্তনযোগ্য নয়।</p><label>যে Dealer-এর PIN বদলাবেন</label><select id="cfgDealerPinTarget">${
+          Object.entries(db.dealers || {})
+            .map(
+              ([id, d]) => `<option value="${esc(id)}">${esc(d.name)}</option>`,
+            )
+            .join("") || '<option value="dealer_legacy">Legacy Dealer</option>'
+        }</select><label>নতুন Dealer PIN</label><input id="newDealerPin" type="password" inputmode="numeric" placeholder="৬–১২ সংখ্যার PIN"><div class="notice">এই Local build-এ PIN ব্রাউজারের লোকাল ডেটায় থাকে। প্রকাশের আগে সার্ভারভিত্তিক নিরাপদ authentication আবশ্যক।</div>`;
+        break;
+      case 11:
+        html = `<h4>Supabase Multi-device Cloud Sync</h4><label>Supabase Project URL</label><input id="cfgCloudUrl" value="${esc(cloudCfg.url || s.apiUrl || "")}" placeholder="https://xxxx.supabase.co"><label>Publishable / anon key</label><input id="cfgCloudKey" type="password" value="${esc(cloudCfg.key || s.apiKey || "")}" placeholder="sb_publishable_... বা anon key"><div class="notice">প্রথমে নিচের SQL ফাইল Supabase → SQL Editor-এ একবার Run করুন। তারপর URL ও key সংরক্ষণ করে Cloud Initialize চাপুন। অন্য ডিভাইসেও একই ওয়েবসাইট ব্যবহার করুন; Project URL/key এই অ্যাপের সেটিংসে সংরক্ষিত থাকবে।</div><div class="toolbar"><button class="btn success" id="cloudInitBtn" type="button">Cloud Initialize / প্রথম ডেটা আপলোড</button><button class="btn primary" id="cloudUploadNow" type="button">এখনই Cloud-এ আপলোড</button><button class="btn" id="cloudDownloadNow" type="button">Cloud থেকে ডেটা আনুন</button></div><p id="cloudStatus">${cloudToken ? "Cloud session active · revision " + cloudRevision : cloudCfg.url ? "URL/key সংরক্ষিত" : "Cloud সংযোগ হয়নি"}</p><div class="notice">এই ডিভাইসে Cloud Login-এর আগে থাকা Local Data Snapshot: ${(() => {
+          const z = migrationSnapshot(),
+            c = migrationCounts(z?.data);
+          return z
+            ? `সময় ${esc(z.savedAt || "—")} · পণ্য ${c.products} · DSR ${c.dsrs} · Entry ${c.entries} · ব্যানার ${c.banners}`
+            : "পাওয়া যায়নি";
+        })()}</div><div class="toolbar"><button class="btn danger" id="migrateLocalToCloudBtn" type="button">এই ডিভাইসের পুরোনো Local Data Cloud-এ পাঠান</button></div><div class="notice">এই Migration বর্তমান Cloud ডেটা প্রতিস্থাপন করবে; আগে বর্তমান Cloud ডেটার JSON Backup স্বয়ংক্রিয়ভাবে ডাউনলোড হবে। শুধু সেই ডিভাইসে ব্যবহার করুন যেখানে সঠিক পুরোনো Admin ডেটা আছে।</div><div class="notice">সিঙ্ক চালু হলে Admin ও Dealer-এর সংরক্ষিত হিসাব কেন্দ্রীয় ডেটায় আপলোড হবে এবং অন্য ডিভাইসে প্রায় ২.৫ সেকেন্ডের মধ্যে আপডেট দেখা যাবে। একই সময়ে একাধিক ডিভাইসে একই রেকর্ড সম্পাদনা করলে সর্বশেষ Save কার্যকর হবে।</div>`;
+        break;
+      case 12:
+        html =
+          monitorHtml() +
+          `<label>অ্যাপ থিম</label><select id="cfgTheme"><option value="blue">Blue / White / Green</option></select><label>উন্নত হিসাব নোট</label><textarea id="cfgAdvanced">${esc(s.advancedNote || "")}</textarea><div class="notice">স্টক স্থানান্তর ও DSR হিসাবের নিয়ম পরিবর্তনযোগ্য নয়—এগুলো নির্ধারিত ব্যবসায়িক নিয়ম অনুযায়ী চলছে।</div>`;
+        break;
+    }
+    return `<h3>${i + 1}. ${settingNames[i]}</h3>${html}<div class="toolbar"><button class="btn primary" id="saveSetting">পরিবর্তন সংরক্ষণ</button></div>`;
+  }
+  function reports() {
+    return `<div class="page"><div class="page-title"><h2>বিস্তারিত রিপোর্ট</h2><div class="report-actions"><button class="btn primary" id="printReport">PDF / Print</button><button class="btn" id="pngReport">PNG ছবি</button><button class="btn success" id="whatsappReport">WhatsApp</button></div></div><div class="panel report-filters"><div class="field"><label>রিপোর্টের ধরন</label><select id="reportType">${[["dsr", "DSR Daily Statement"], ["daily", "দৈনিক বিক্রয়"], ["weekly", "সাপ্তাহিক বিক্রয়"], ["monthly", "মাসিক বিক্রয়"], ["product", "পণ্যভিত্তিক বিক্রয়"], ["deposit", "নগদ জমা"], ["due", "বকেয়া রিপোর্ট"], ["stock-general", "General Stock রিপোর্ট"], ["stock-dsr", "DSR Stock রিপোর্ট"], ["stock-total", "সর্বমোট Stock রিপোর্ট"], ["expense", "খরচ রিপোর্ট"], ["profit", "লাভ-ক্ষতি রিপোর্ট"], ["salary", "বেতন রিপোর্ট"], ...(db.settings.customReports || []).map((c) => ["custom:" + c.id, c.name])].map(([v, l]) => `<option value="${v}" ${(window.rawRT || reportType) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div><div class="row"><div class="field"><label>শুরুর তারিখ</label><input type="date" id="reportFrom" value="${reportFrom}"></div><div class="field"><label>শেষ তারিখ</label><input type="date" id="reportTo" value="${reportTo}"></div></div><div class="field"><label>DSR (ঐচ্ছিক)</label><select id="reportDsr"><option value="">সব DSR</option>${Object.entries(
+      db.dsrs,
+    )
+      .map(([id, d]) => `<option value="${esc(id)}">${esc(d.name)}</option>`)
+      .join(
+        "",
+      )}</select></div><button class="btn success" id="runReport">রিপোর্ট দেখুন</button></div><div id="reportResult">${reportResult()}</div></div>`;
+  }
+  function reportResult() {
+    const from = reportFrom,
+      to = reportTo,
+      filterDsr = $("#reportDsr")?.value || "",
+      entries = Object.entries(db.entries).filter(([k]) => {
+        const ix = k.lastIndexOf("_"),
+          id = k.slice(0, ix),
+          date = k.slice(ix + 1);
+        return date >= from && date <= to && (!filterDsr || filterDsr === id);
+      });
+    let rows = [],
+      title = "";
+    if (reportType === "dsr") {
+      title = "DSR Daily Statement";
+      const detail = [];
+      let gross = 0,
+        damage = 0,
+        deposit = 0,
+        todayDue = 0;
+      const dueByDsr = {};
+      entries.forEach(([k, e]) => {
+        const ix = k.lastIndexOf("_"),
+          id = k.slice(0, ix),
+          date = k.slice(ix + 1),
+          dsrName = db.dsrs[id]?.name || id;
+        const products = db.products.filter((p) => p.active !== false);
+        products.forEach((p) => {
+          const r = e.rows?.[p.id] || {},
+            opening = num(e.opening?.[p.id] ?? r.prev ?? 0),
+            issue = num(r.issue),
+            available = opening + issue,
+            ret = Math.min(available, num(r.ret)),
+            sold = Math.max(0, available - ret),
+            rate = num(p.sell),
+            amount = sold * rate;
+          if (sold || issue || ret || opening)
+            detail.push({
+              date,
+              dsr: dsrName,
+              product: p.name,
+              opening,
+              issue,
+              available,
+              ret,
+              sold,
+              rate: money(rate),
+              amount: money(amount),
+            });
+          gross += amount;
+        });
+        damage += num(e.damageValue);
+        deposit += num(e.deposit);
+        todayDue += num(e.todayDue ?? num(e.totalSales) - num(e.deposit));
+        if (!dueByDsr[id])
+          dueByDsr[id] = { previous: num(e.previousDue), latest: 0, date: "" };
+        if (date >= dueByDsr[id].date) {
+          dueByDsr[id].latest = num(e.totalDue);
+          dueByDsr[id].date = date;
+        }
+      });
+      const prevDue = Object.values(dueByDsr).reduce(
+          (a, x) => a + x.previous,
+          0,
+        ),
+        totalDue = Object.values(dueByDsr).reduce((a, x) => a + x.latest, 0),
+        net = Math.max(0, gross - damage);
+      return `<div class="panel report-output report-detailed" id="printArea" style="--report-watermark:${db.settings.reportLogo ? `url('${db.settings.reportLogo}')` : "url('./icons/icon-512.png')"}">${repHdr()}<h3>${esc(title)}</h3><p>${esc(db.settings.reportSubtitle || "")} ${db.settings.reportSubtitle ? "· " : ""}${from} থেকে ${to}</p><div class="report-total">সর্বমোট বিক্রয়: <b>${money(gross)}</b> · Damage Amount: <b>${money(damage)}</b> · নিট বিক্রয়: <b>${money(net)}</b></div><div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>DSR</th><th>পণ্য</th><th>পূর্বের স্টক</th><th>আজকের প্রদান</th><th>সর্বমোট প্রাপ্ত</th><th>ফেরত</th><th>বিক্রি</th><th>রেট</th><th>মোট টাকা</th></tr></thead><tbody>${detail.map((r) => `<tr><td>${r.date}</td><td>${esc(r.dsr)}</td><td>${esc(r.product)}</td><td>${r.opening}</td><td>${r.issue}</td><td>${r.available}</td><td>${r.ret}</td><td>${r.sold}</td><td>${r.rate}</td><td>${r.amount}</td></tr>`).join("") || `<tr><td colspan="10">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`}</tbody></table></div><div class="report-totals-grid"><div>Damage Amount <b>${money(damage)}</b></div><div>নগদ জমা <b>${money(deposit)}</b></div><div>নিট বিক্রয় <b>${money(net)}</b></div><div>পূর্বের বকেয়া <b>${money(prevDue)}</b></div><div>আজকের বকেয়া <b>${money(todayDue)}</b></div><div>সর্বমোট বকেয়া <b>${money(totalDue)}</b></div></div><p class="muted">${esc(db.settings.reportFooterNote || "")}</p><div class="report-signatures"><div>${db.settings.signatureImage ? `<img src="${db.settings.signatureImage}" alt="Manager signature">` : ""}${db.settings.signatureName ? `<b>${esc(db.settings.signatureName)}</b>` : ""}${db.settings.signatureRole ? `<small>${esc(db.settings.signatureRole)}</small>` : ""}</div><div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div></div></div>`;
+    }
+    if (
+      ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
+        reportType,
+      )
+    ) {
+      const mode =
+        reportType === "stock" ? "all" : reportType.replace("stock-", "");
+      title =
+        mode === "general"
+          ? "General Stock"
+          : mode === "dsr"
+            ? "DSR Stock"
+            : mode === "total"
+              ? "সর্বমোট Stock"
+              : "General, DSR ও সর্বমোট Stock";
+      rows = db.products
+        .map((p) => {
+          const g = num(p.generalStock),
+            d = Object.values(db.dsrStocks).reduce(
+              (q, st) => q + num(st?.[p.id]),
+              0,
+            ),
+            qty = mode === "general" ? g : mode === "dsr" ? d : g + d;
+          return {
+            a: p.name,
+            b: p.unit,
+            c: qty,
+            d: money(qty * num(p.buy)),
+            ...(mode === "all" ? { e: "General " + g + " · DSR " + d } : {}),
+          };
+        })
+        .filter((r) => num(r.c) > 0);
+    } else if (reportType === "expense") {
+      title = "খরচ রিপোর্ট";
+      rows = db.expenses
+        .filter(
+          (e) =>
+            e.date >= from &&
+            e.date <= to &&
+            (!filterDsr || e.dsr === filterDsr),
+        )
+        .map((e) => ({
+          a: e.date,
+          b: e.type,
+          c: money(e.amount),
+          d: e.note || "",
+        }));
+    } else if (reportType === "salary") {
+      title = "বেতন রিপোর্ট";
+      rows = db.expenses
+        .filter(
+          (e) =>
+            e.type === "বেতন" &&
+            e.date >= from &&
+            e.date <= to &&
+            (!filterDsr || e.dsr === filterDsr),
+        )
+        .map((e) => ({
+          a: e.date,
+          b: e.dsr ? db.dsrs[e.dsr]?.name || "DSR" : "সাধারণ",
+          c: money(e.amount),
+          d: e.note || "",
+        }));
+    } else if (reportType === "product") {
+      title = "পণ্যভিত্তিক বিক্রয়";
+      rows = db.products.map((p) => {
+        let qty = 0,
+          amount = 0;
+        entries.forEach(([k, e]) => {
+          const id = k.slice(0, k.lastIndexOf("_"));
+          const r = e.rows?.[p.id] || {};
+          const q = Math.max(
+            0,
+            num(e.opening?.[p.id] ?? r.prev) + num(r.issue) - num(r.ret),
+          );
+          qty += q;
+          amount += q * num(p.sell);
+        });
+        return { a: p.name, b: p.unit, c: qty, d: money(amount) };
+      });
+    } else {
+      title =
+        {
+          dsr: "DSR Sales Report",
+          daily: "দৈনিক বিক্রয়",
+          weekly: "সাপ্তাহিক বিক্রয়",
+          monthly: "মাসিক বিক্রয়",
+          deposit: "নগদ জমা",
+          due: "বকেয়া রিপোর্ট",
+          profit: "লাভ-ক্ষতি রিপোর্ট",
+        }[reportType] || "বিক্রয় রিপোর্ট";
+      if (["daily", "weekly", "monthly"].includes(reportType)) {
+        const grouped = {};
+        entries.forEach(([k, e]) => {
+          const ix = k.lastIndexOf("_"),
+            date = k.slice(ix + 1);
+          let key = date;
+          if (reportType === "monthly") key = date.slice(0, 7);
+          else if (reportType === "weekly") {
+            const dt = new Date(date + "T00:00:00Z");
+            const wd = (dt.getUTCDay() + 6) % 7;
+            dt.setUTCDate(dt.getUTCDate() - wd);
+            key = dt.toISOString().slice(0, 10) + " (সপ্তাহ)";
+          }
+          grouped[key] = grouped[key] || {
+            sales: 0,
+            deposit: 0,
+            due: 0,
+            profit: 0,
+          };
+          grouped[key].sales += num(e.totalSales);
+          grouped[key].deposit += num(e.deposit);
+          grouped[key].due += num(e.totalDue);
+          grouped[key].profit += num(e.profit);
+        });
+        rows = Object.entries(grouped)
+          .sort()
+          .map(([d, v]) => ({
+            a: d,
+            b: money(v.sales),
+            c: money(v.deposit),
+            d2: money(v.due),
+            e: money(v.profit),
+          }));
+      } else {
+        rows = entries.map(([k, e]) => {
+          const ix = k.lastIndexOf("_"),
+            id = k.slice(0, ix),
+            date = k.slice(ix + 1);
+          return {
+            a: db.dsrs[id]?.name || id,
+            b: date,
+            c: money(e.totalSales),
+            d: money(e.deposit),
+            e: money(e.todayDue),
+            f: money(e.totalDue),
+            g: money(e.profit),
+          };
+        });
+      }
+    }
+    const cols = rows.length ? Object.keys(rows[0]) : ["তথ্য"];
+    const headerMap = {
+      a:
+        ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
+          reportType,
+        ) || reportType === "product"
+          ? "পণ্য"
+          : reportType === "expense"
+            ? "তারিখ"
+            : reportType === "salary"
+              ? "তারিখ"
+              : ["daily", "weekly", "monthly"].includes(reportType)
+                ? "তারিখ"
+                : "DSR",
+      b:
+        ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
+          reportType,
+        ) || reportType === "product"
+          ? "একক"
+          : reportType === "expense"
+            ? "খরচের ধরন"
+            : reportType === "salary"
+              ? "কর্মী/DSR"
+              : ["daily", "weekly", "monthly"].includes(reportType)
+                ? "বিক্রয়"
+                : "তারিখ",
+      c: ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
+        reportType,
+      )
+        ? "পরিমাণ"
+        : reportType === "product"
+          ? "বিক্রিত পরিমাণ"
+          : reportType === "expense" || reportType === "salary"
+            ? "টাকা"
+            : ["daily", "weekly", "monthly"].includes(reportType)
+              ? "জমা"
+              : "বিক্রয়",
+      d:
+        ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
+          reportType,
+        ) || reportType === "product"
+          ? "মোট মূল্য"
+          : reportType === "expense" || reportType === "salary"
+            ? "বিবরণ"
+            : "জমা",
+      d2: "মোট বকেয়া",
+      e: ["stock"].includes(reportType)
+        ? "General + DSR"
+        : ["daily", "weekly", "monthly"].includes(reportType)
+          ? "লাভ"
+          : "আজকের বকেয়া",
+      f: "মোট বকেয়া",
+      g: "লাভ",
+    };
+    let total;
+    if (reportType === "expense" || reportType === "salary")
+      total = rows.reduce(
+        (s, r) => s + num(String(r.c || "").replace(/[^0-9.]/g, "")),
+        0,
+      );
+    else if (
+      ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
+        reportType,
+      )
+    )
+      total = db.products.reduce(
+        (s, p) =>
+          s +
+          (reportType === "stock-general"
+            ? num(p.generalStock)
+            : reportType === "stock-dsr"
+              ? Object.values(db.dsrStocks).reduce(
+                  (q, st) => q + num(st?.[p.id]),
+                  0,
+                )
+              : num(p.generalStock) +
+                Object.values(db.dsrStocks).reduce(
+                  (q, st) => q + num(st?.[p.id]),
+                  0,
+                )) *
+            num(p.buy),
+        0,
+      );
+    else if (reportType === "product")
+      total = rows.reduce(
+        (s, r) => s + num(String(r.d || "").replace(/[^0-9.]/g, "")),
+        0,
+      );
+    else
+      total = entries.reduce(
+        (s, [, e]) =>
+          s +
+          num(
+            reportType === "deposit"
+              ? e.deposit
+              : reportType === "due"
+                ? e.totalDue
+                : reportType === "profit"
+                  ? e.profit
+                  : e.totalSales,
+          ),
+        0,
+      );
+    return `<div class="panel report-output" id="printArea" style="--report-watermark:${db.settings.reportLogo ? `url('${db.settings.reportLogo}')` : "url('./icons/icon-512.png')"}">${repHdr()}<h3>${esc(title)}</h3><p>${esc(db.settings.reportSubtitle || "")} ${db.settings.reportSubtitle ? "· " : ""}${from} থেকে ${to}</p><div class="report-total">নির্বাচিত রিপোর্টের মোট: <b>${money(total)}</b></div><div class="table-wrap"><table><thead><tr>${cols.map((c) => `<th>${esc(headerMap[c] || c)}</th>`).join("")}</tr></thead><tbody>${
+      rows
+        .map(
+          (r) =>
+            `<tr>${Object.values(r)
+              .map((v) => `<td>${esc(v)}</td>`)
+              .join("")}</tr>`,
+        )
+        .join("") ||
+      `<tr><td colspan="${cols.length}">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`
+    }</tbody></table></div><p class="muted">${esc(db.settings.reportFooterNote || "")}</p><div class="report-signatures"><div>${db.settings.signatureImage ? `<img src="${db.settings.signatureImage}" alt="Manager signature">` : ""}${db.settings.signatureName ? `<b>${esc(db.settings.signatureName)}</b>` : ""}${db.settings.signatureRole ? `<small>${esc(db.settings.signatureRole)}</small>` : ""}</div><div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div></div></div>`;
+  }
+  function target() {
+    const s = monthStats();
+    return `<div class="page"><h2>মাসিক Dealer Target</h2><div class="panel"><label>মাসিক টার্গেট (৳)</label><input type="number" id="targetInput" value="${num(db.target)}"><button class="btn primary" id="saveTarget">সংরক্ষণ</button><p>অর্জন: ${money(s.sales)} · বাকি: ${money(Math.max(0, db.target - s.sales))}</p></div></div>`;
+  }
+  function support() {
+    const agent = esc(db.settings.agentName || "Shahin Assistant");
+    return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div></div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখানো হয়।</small></div></div>`;
+  }
+  function more() {
+    return `<div class="page"><h2>অন্যান্য</h2><div class="menu-grid">${[
+      ["intake", "চালান / মাল গ্রহণ"],
+      ["distribution", "DSR-কে মাল প্রদান"],
+      ["reports", "রিপোর্ট"],
+      ["accounts", "অ্যাকাউন্ট"],
+      ["scanner", "স্ক্যানার"],
+      ["target", "টার্গেট"],
+      ["settings", "সেটিংস"],
+      ["logout", "লগআউট"],
+    ]
+      .map(
+        ([p, n]) =>
+          `<button class="menu-card" data-go="${p}">${n}<small>খুলতে ক্লিক করুন</small></button>`,
+      )
+      .join("")}</div></div>`;
+  }
+  function intake() {
+    const month = today().slice(0, 7),
+      rows = (db.companyLedger || []).filter(
+        (x) => (x.date || "").slice(0, 7) === month,
+      ),
+      received = rows.reduce((a, x) => a + num(x.receivedAmount), 0),
+      paid = rows.reduce((a, x) => a + num(x.paidAmount), 0),
+      bal = received - paid;
+    return `<div class="page"><h2>চালান → মাল গ্রহণ</h2><div class="panel"><label>পণ্য</label><select id="inProduct">${db.products.map((p) => `<option value="${p.id}">${esc(p.name)} (${esc(p.unit)})</option>`).join("")}</select><label>চালান পরিমাণ</label><input id="inQty" type="number" min="0"><label>মাল গ্রহণ পরিমাণ</label><input id="receivedQty" type="number" min="0"><label>মাল গ্রহণের মোট মূল্য (৳)</label><input id="receivedAmount" type="number" min="0" value="0"><label>কোম্পানিকে আজ পরিশোধ (৳)</label><input id="companyPaid" type="number" min="0" value="0"><button class="btn primary" id="receive">মাল গ্রহণ সংরক্ষণ</button><p class="muted">মাল গ্রহণের পরিমাণ General Stock-এ যোগ হবে। পণ্যের ক্রয়মূল্য × গৃহীত পরিমাণ থেকে মাল গ্রহণের টাকা হিসাব হবে।</p></div><div class="company-ledger"><h3>কোম্পানির মাসিক হিসাব · ${new Date().toLocaleDateString("bn-BD", { month: "long", year: "numeric" })}</h3><div class="company-ledger-grid"><div>সর্বমোট মাল গ্রহণ<strong>${money(received)}</strong></div><div>কোম্পানিকে পরিশোধ<strong>${money(paid)}</strong></div><div class="company-balance">${bal >= 0 ? "কোম্পানি পাবে" : "আমি পাব"}<strong>${money(Math.abs(bal))}</strong></div></div><small>এ হিসাব নতুন করে সংরক্ষিত লেনদেন থেকে গণনা করা হয়; পুরোনো companyReceivable সেটিং অপরিবর্তিত আছে।</small></div></div>`;
+  }
+  function distribution() {
+    return `<div class="page"><h2>DSR-কে মাল প্রদান</h2><div class="panel"><label>DSR</label><select id="distDsr">${Object.entries(
+      db.dsrs,
+    )
+      .map(([id, d]) => `<option value="${esc(id)}">${esc(d.name)}</option>`)
+      .join(
+        "",
+      )}</select><label>পণ্য</label><select id="distProduct">${db.products.map((p) => `<option value="${p.id}">${esc(p.name)} (${esc(p.unit)})</option>`).join("")}</select><label>পরিমাণ</label><input id="distQty" type="number" min="0"><button class="btn primary" id="giveStock">প্রদান সংরক্ষণ</button><p class="muted">প্রদান করলে General Stock কমবে এবং DSR Stock বাড়বে।</p></div></div>`;
+  }
+  function scanner() {
+    return `<div class="page"><h2>স্ক্যানার</h2><div class="panel"><input type="file" accept="image/*" capture="environment" id="scanImage"><p class="muted">ক্যামেরা/ছবি থেকে চালান স্ক্যানের প্রস্তুতি।</p><div id="scanOut"></div><div class="notice">OCR API না দিলে স্ক্যান কাজ করবে না (Settings → ৯)। স্ক্যান ফল যাচাই ছাড়া হিসাবে পোস্ট হবে না।</div></div></div>`;
+  }
 
-function img2data(f,max=900){return new Promise(r=>{const i=new Image,u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,max/i.width),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.7))};i.onerror=()=>r(null);i.src=u})}
-function bannerSettings(){const s=db.settings,b=s.banners||[];return `<label>ব্যানার চালু</label><select id="cfgBannerEnabled"><option value="true" ${s.bannerEnabled?'selected':''}>ON</option><option value="false" ${!s.bannerEnabled?'selected':''}>OFF</option></select><label>প্রতিটি ব্যানারের সময় (সেকেন্ড)</label><input id="cfgBannerSeconds" type="number" min="1" value="${num(s.bannerSeconds)||5}"><label>ব্যানার ছবি আপলোড (সর্বোচ্চ ১০টি, এখন ${b.length}টি)</label><input id="bannerFiles" type="file" accept="image/*" multiple ${b.length>=10?'disabled':''}>${b.map((x,i)=>`<div class="bn-item"><img src="${x.img}" alt=""><input id="bt${i}" placeholder="লেখা" value="${esc(x.text||'')}"><input id="bl${i}" placeholder="লিংক (https://...)" value="${esc(x.link||'')}"><div class="row"><button class="btn" data-bmove="${i}">↑ আগে</button><button class="btn" data-bdown="${i}">↓ পরে</button><button class="btn danger" data-bdel="${i}">মুছুন</button></div></div>`).join('')}`}
-function bannerHtml(){const s=db.settings,b=s.bannerEnabled?(s.banners||[]):[];if(!s.bannerEnabled)return '';if(!b.length)return `<div class="banner">${esc(s.bannerText||'')}<br><small>SHAHIN APP</small></div>`;return `<div class="bn-wrap">${b.map((x,i)=>{const im=`<img src="${x.img}" alt="">${x.text?`<span>${esc(x.text)}</span>`:''}`;return `<div class="bn-slide ${i?'':'on'}">${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">${im}</a>`:im}</div>`}).join('')}</div>`}
-function startBanner(){clearInterval(window.bT);const el=$$('.bn-slide');if(el.length<2)return;let i=0;window.bT=setInterval(()=>{el[i].classList.remove('on');i=(i+1)%el.length;el[i].classList.add('on')},Math.max(1,num(db.settings.bannerSeconds)||5)*1000)}
-function repCust(){return(db.settings.customReports||[]).find(c=>'custom:'+c.id===window.rawRT)}
-function repHdr(){const s=db.settings,c=repCust();return `${s.reportLogo?`<img class="report-logo" src="${s.reportLogo}" alt="">`:''}<div class="rep-hdr"><b>${esc(s.reportCompany||db.appName)}</b><div>${esc([s.reportAddress,s.reportPhone].filter(Boolean).join(' · '))}</div><div>${esc(c?.header||s.reportHeaderNote||'')}</div></div>`}
-function bindExtra(){const s=db.settings;$('#testGeminiBtn')?.addEventListener('click',async()=>{const out=$('#geminiTestStatus');if(!s.aiApiKey){out.textContent='আগে Gemini API Key লিখে Settings সংরক্ষণ করুন।';return}out.textContent='Gemini-তে পরীক্ষা পাঠানো হচ্ছে…';const answer=await aiAsk('শুধু বাংলায় “Gemini সংযোগ সফল” লিখে উত্তর দাও।');out.textContent=answer&&answer.includes('সংযোগ ব্যর্থ')?answer:'সংযোগ সফল — '+answer;});$('#bannerFiles')?.addEventListener('change',async e=>{s.banners=s.banners||[];for(const f of [...e.target.files]){if(s.banners.length>=10)break;const d=await img2data(f);if(d)s.banners.push({img:d,text:'',link:''})}try{save()}catch{alert('স্টোরেজ পূর্ণ—ছোট ছবি দিন');s.banners.pop()}render()});$$('[data-bdel]').forEach(b=>b.onclick=()=>{if(confirm('ব্যানারটি মুছবেন?')){s.banners.splice(+b.dataset.bdel,1);save();render()}});$$('[data-bmove]').forEach(b=>b.onclick=()=>{const i=+b.dataset.bmove;if(i>0){[s.banners[i-1],s.banners[i]]=[s.banners[i],s.banners[i-1]];save();render()}});$$('[data-bdown]').forEach(b=>b.onclick=()=>{const i=+b.dataset.bdown;if(i<s.banners.length-1){[s.banners[i+1],s.banners[i]]=[s.banners[i],s.banners[i+1]];save();render()}});$('#addCustom')?.addEventListener('click',()=>{const n=$('#crName').value.trim();if(!n)return alert('নাম দিন');s.customReports=s.customReports||[];s.customReports.push({id:Date.now().toString(36),name:n,base:$('#crBase').value,header:$('#crHead').value.trim()});save();render()});$$('[data-cdel]').forEach(b=>b.onclick=()=>{if(confirm('রিপোর্ট পেজ মুছবেন?')){s.customReports=s.customReports.filter(c=>c.id!==b.dataset.cdel);save();render()}});$('#scanImage')?.addEventListener('change',async e=>{const f=e.target.files[0],o=$('#scanOut');if(!f)return;if(!s.scannerApiUrl){o.innerHTML='<div class="notice">Settings → ৯-এ Scanner API URL দিন।</div>';return}o.textContent='পড়া হচ্ছে...';try{const fd=new FormData;fd.append('image',f);const r=await fetch(s.scannerApiUrl,{method:'POST',headers:s.scannerApiKey?{Authorization:'Bearer '+s.scannerApiKey}:{},body:fd});const t=await r.text();o.innerHTML='<label>স্ক্যান ফল (যাচাই করুন—স্বয়ংক্রিয় পোস্ট হবে না)</label><textarea rows="6">'+esc(t)+'</textarea>'}catch(x){o.innerHTML='<div class="notice">API ব্যর্থ: '+esc(x.message)+'</div>'}})}
-async function aiAsk(question){const s=db.settings||{};const key=String(s.aiApiKey||'').trim();if(!key)return null;if(current.role!=='admin'&&!db.permissions.view)return 'এই তথ্য দেখার অনুমতি নেই।';try{const st=allStats();const model=String(s.aiModel||'gemini-flash-latest').trim()||'gemini-flash-latest';let endpoint=String(s.aiApiUrl||'').trim();if(!endpoint)endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent';if(!/\/generateContent(?:\?|$)/i.test(endpoint))endpoint=endpoint.replace(/\/$/,'')+'/v1beta/models/'+encodeURIComponent(model)+':generateContent';const context={sales:st.sales,deposit:st.deposit,due:st.due,profit:st.profit,stock:st.stock,role:current.role,agent:s.agentName||'Shahin Assistant'};const prompt=[`তুমি ${s.agentName||'Shahin Assistant'}; SHAHIN APP-এর বাংলা সহকারী। সহজ, সংক্ষিপ্ত ও পরিষ্কার বাংলায় উত্তর দেবে।`,s.aiNote||'স্থানীয় হিসাবভিত্তিক সহায়তা',`ব্যবহারকারীর ভূমিকা: ${current.role}.`, `অ্যাপের বর্তমান সারাংশ (টাকা ৳): ${JSON.stringify(context)}.`, 'হিসাবসংক্রান্ত উত্তর দিলে শুধু দেওয়া সারাংশের ভিত্তিতে বলবে; অজানা তথ্য বানাবে না।',`প্রশ্ন: ${question}`].join('\n\n');const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{temperature:0.4,maxOutputTokens:700}})});const raw=await r.text();let d={};try{d=JSON.parse(raw)}catch{d={raw}}if(!r.ok){const detail=d?.error?.message||d?.message||('HTTP '+r.status);throw Error(detail)}const answer=(d?.candidates||[]).flatMap(c=>c?.content?.parts||[]).map(p=>p.text||'').filter(Boolean).join('\n').trim();if(!answer)throw Error(d?.promptFeedback?.blockReason||'Gemini কোনো লেখা ফেরত দেয়নি');return answer}catch(x){return 'Gemini API সংযোগ ব্যর্থ: '+x.message}}
+  function img2data(f, max = 900) {
+    return new Promise((r) => {
+      const i = new Image(),
+        u = URL.createObjectURL(f);
+      i.onload = () => {
+        const k = Math.min(1, max / i.width),
+          c = document.createElement("canvas");
+        c.width = i.width * k;
+        c.height = i.height * k;
+        c.getContext("2d").drawImage(i, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u);
+        r(c.toDataURL("image/jpeg", 0.7));
+      };
+      i.onerror = () => r(null);
+      i.src = u;
+    });
+  }
+  function bannerSettings() {
+    const s = db.settings,
+      b = s.banners || [];
+    return `<label>ব্যানার চালু</label><select id="cfgBannerEnabled"><option value="true" ${s.bannerEnabled ? "selected" : ""}>ON</option><option value="false" ${!s.bannerEnabled ? "selected" : ""}>OFF</option></select><label>প্রতিটি ব্যানারের সময় (সেকেন্ড)</label><input id="cfgBannerSeconds" type="number" min="1" value="${num(s.bannerSeconds) || 5}"><label>ব্যানার ছবি আপলোড (সর্বোচ্চ ১০টি, এখন ${b.length}টি)</label><input id="bannerFiles" type="file" accept="image/*" multiple ${b.length >= 10 ? "disabled" : ""}>${b.map((x, i) => `<div class="bn-item"><img src="${x.img}" alt=""><input id="bt${i}" placeholder="লেখা" value="${esc(x.text || "")}"><input id="bl${i}" placeholder="লিংক (https://...)" value="${esc(x.link || "")}"><div class="row"><button class="btn" data-bmove="${i}">↑ আগে</button><button class="btn" data-bdown="${i}">↓ পরে</button><button class="btn danger" data-bdel="${i}">মুছুন</button></div></div>`).join("")}`;
+  }
+  function bannerHtml() {
+    const s = db.settings,
+      b = s.bannerEnabled ? s.banners || [] : [];
+    if (!s.bannerEnabled) return "";
+    if (!b.length)
+      return `<div class="banner">${esc(s.bannerText || "")}<br><small>SHAHIN APP</small></div>`;
+    return `<div class="bn-wrap">${b
+      .map((x, i) => {
+        const im = `<img src="${x.img}" alt="">${x.text ? `<span>${esc(x.text)}</span>` : ""}`;
+        return `<div class="bn-slide ${i ? "" : "on"}">${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${im}</a>` : im}</div>`;
+      })
+      .join("")}</div>`;
+  }
+  function startBanner() {
+    clearInterval(window.bT);
+    const el = $$(".bn-slide");
+    if (el.length < 2) return;
+    let i = 0;
+    window.bT = setInterval(
+      () => {
+        el[i].classList.remove("on");
+        i = (i + 1) % el.length;
+        el[i].classList.add("on");
+      },
+      Math.max(1, num(db.settings.bannerSeconds) || 5) * 1000,
+    );
+  }
+  function repCust() {
+    return (db.settings.customReports || []).find(
+      (c) => "custom:" + c.id === window.rawRT,
+    );
+  }
+  function repHdr() {
+    const s = db.settings,
+      c = repCust();
+    return `${s.reportLogo ? `<img class="report-logo" src="${s.reportLogo}" alt="">` : ""}<div class="rep-hdr"><b>${esc(s.reportCompany || db.appName)}</b><div>${esc([s.reportAddress, s.reportPhone].filter(Boolean).join(" · "))}</div><div>${esc(c?.header || s.reportHeaderNote || "")}</div></div>`;
+  }
+  function bindExtra() {
+    const s = db.settings;
+    $("#testGeminiBtn")?.addEventListener("click", async () => {
+      const out = $("#geminiTestStatus");
+      if (!s.aiApiKey) {
+        out.textContent = "আগে Gemini API Key লিখে Settings সংরক্ষণ করুন।";
+        return;
+      }
+      out.textContent = "Gemini-তে পরীক্ষা পাঠানো হচ্ছে…";
+      const answer = await aiAsk(
+        "শুধু বাংলায় “Gemini সংযোগ সফল” লিখে উত্তর দাও।",
+      );
+      out.textContent =
+        answer && answer.includes("সংযোগ ব্যর্থ")
+          ? answer
+          : "সংযোগ সফল — " + answer;
+    });
+    $("#bannerFiles")?.addEventListener("change", async (e) => {
+      s.banners = s.banners || [];
+      for (const f of [...e.target.files]) {
+        if (s.banners.length >= 10) break;
+        const d = await img2data(f);
+        if (d) s.banners.push({ img: d, text: "", link: "" });
+      }
+      try {
+        save();
+      } catch {
+        alert("স্টোরেজ পূর্ণ—ছোট ছবি দিন");
+        s.banners.pop();
+      }
+      render();
+    });
+    $$("[data-bdel]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (confirm("ব্যানারটি মুছবেন?")) {
+            s.banners.splice(+b.dataset.bdel, 1);
+            save();
+            render();
+          }
+        }),
+    );
+    $$("[data-bmove]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const i = +b.dataset.bmove;
+          if (i > 0) {
+            [s.banners[i - 1], s.banners[i]] = [s.banners[i], s.banners[i - 1]];
+            save();
+            render();
+          }
+        }),
+    );
+    $$("[data-bdown]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const i = +b.dataset.bdown;
+          if (i < s.banners.length - 1) {
+            [s.banners[i + 1], s.banners[i]] = [s.banners[i], s.banners[i + 1]];
+            save();
+            render();
+          }
+        }),
+    );
+    $("#addCustom")?.addEventListener("click", () => {
+      const n = $("#crName").value.trim();
+      if (!n) return alert("নাম দিন");
+      s.customReports = s.customReports || [];
+      s.customReports.push({
+        id: Date.now().toString(36),
+        name: n,
+        base: $("#crBase").value,
+        header: $("#crHead").value.trim(),
+      });
+      save();
+      render();
+    });
+    $$("[data-cdel]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (confirm("রিপোর্ট পেজ মুছবেন?")) {
+            s.customReports = s.customReports.filter(
+              (c) => c.id !== b.dataset.cdel,
+            );
+            save();
+            render();
+          }
+        }),
+    );
+    $("#scanImage")?.addEventListener("change", async (e) => {
+      const f = e.target.files[0],
+        o = $("#scanOut");
+      if (!f) return;
+      if (!s.scannerApiUrl) {
+        o.innerHTML =
+          '<div class="notice">Settings → ৯-এ Scanner API URL দিন।</div>';
+        return;
+      }
+      o.textContent = "পড়া হচ্ছে...";
+      try {
+        const fd = new FormData();
+        fd.append("image", f);
+        const r = await fetch(s.scannerApiUrl, {
+          method: "POST",
+          headers: s.scannerApiKey
+            ? { Authorization: "Bearer " + s.scannerApiKey }
+            : {},
+          body: fd,
+        });
+        const t = await r.text();
+        o.innerHTML =
+          '<label>স্ক্যান ফল (যাচাই করুন—স্বয়ংক্রিয় পোস্ট হবে না)</label><textarea rows="6">' +
+          esc(t) +
+          "</textarea>";
+      } catch (x) {
+        o.innerHTML =
+          '<div class="notice">API ব্যর্থ: ' + esc(x.message) + "</div>";
+      }
+    });
+  }
+  async function aiAsk(question) {
+    const s = db.settings || {};
+    const key = String(s.aiApiKey || "").trim();
+    if (!key) return null;
+    if (current.role !== "admin" && !db.permissions.view)
+      return "এই তথ্য দেখার অনুমতি নেই।";
+    try {
+      const st = allStats();
+      const model =
+        String(s.aiModel || "gemini-flash-latest").trim() ||
+        "gemini-flash-latest";
+      let endpoint = String(s.aiApiUrl || "").trim();
+      if (!endpoint)
+        endpoint =
+          "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) +
+          ":generateContent";
+      if (!/\/generateContent(?:\?|$)/i.test(endpoint))
+        endpoint =
+          endpoint.replace(/\/$/, "") +
+          "/v1beta/models/" +
+          encodeURIComponent(model) +
+          ":generateContent";
+      const context = {
+        sales: st.sales,
+        deposit: st.deposit,
+        due: st.due,
+        profit: st.profit,
+        stock: st.stock,
+        role: current.role,
+        agent: s.agentName || "Shahin Assistant",
+      };
+      const prompt = [
+        `তুমি ${s.agentName || "Shahin Assistant"}; SHAHIN APP-এর বাংলা সহকারী। সহজ, সংক্ষিপ্ত ও পরিষ্কার বাংলায় উত্তর দেবে।`,
+        s.aiNote || "স্থানীয় হিসাবভিত্তিক সহায়তা",
+        `ব্যবহারকারীর ভূমিকা: ${current.role}.`,
+        `অ্যাপের বর্তমান সারাংশ (টাকা ৳): ${JSON.stringify(context)}.`,
+        "হিসাবসংক্রান্ত উত্তর দিলে শুধু দেওয়া সারাংশের ভিত্তিতে বলবে; অজানা তথ্য বানাবে না।",
+        `প্রশ্ন: ${question}`,
+      ].join("\n\n");
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 700 },
+        }),
+      });
+      const raw = await r.text();
+      let d = {};
+      try {
+        d = JSON.parse(raw);
+      } catch {
+        d = { raw };
+      }
+      if (!r.ok) {
+        const detail = d?.error?.message || d?.message || "HTTP " + r.status;
+        throw Error(detail);
+      }
+      const answer = (d?.candidates || [])
+        .flatMap((c) => c?.content?.parts || [])
+        .map((p) => p.text || "")
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+      if (!answer)
+        throw Error(
+          d?.promptFeedback?.blockReason || "Gemini কোনো লেখা ফেরত দেয়নি",
+        );
+      return answer;
+    } catch (x) {
+      return "Gemini API সংযোগ ব্যর্থ: " + x.message;
+    }
+  }
 
-const sn=v=>Number(v)||0;
-function audit(a){db.audit=db.audit||[];db.audit.push({t:new Date().toISOString(),who:current?.role||'-',a});if(db.audit.length>500)db.audit.shift()}
-function recalcChain(id){let prev=num(db.dsrs[id]?.openingDue);Object.keys(db.entries).filter(k=>k.startsWith(id+'_')).sort((x,y)=>x.slice(id.length+1)<y.slice(id.length+1)?-1:1).forEach(k=>{const e=db.entries[k];e.previousDue=prev;e.todayDue=sn(e.totalSales)-num(e.deposit);e.totalDue=prev+e.todayDue;prev=e.totalDue})}
-function manualHtml(){const ds=Object.entries(db.dsrs),last=Object.keys(db.entries).sort((a,b)=>a.slice(a.lastIndexOf('_'))<b.slice(b.lastIndexOf('_'))?1:-1).slice(0,8);return `<h4>ম্যানুয়াল হিসাব (বিক্রয় হাতে বসান/বদলান)</h4><div class="notice">একই DSR+তারিখে আগে হিসাব থাকলে বিক্রয়, ড্যামেজ ও জমা বদলে যাবে। পরের দিনের বকেয়া নিজে থেকে নতুন করে হিসাব হবে।</div><select id="meDsr">${ds.map(([i,d])=>`<option value="${esc(i)}">${esc(d.name)}</option>`).join('')}</select><input id="meDate" type="date" value="${today()}"><input id="meSales" type="number" min="0" placeholder="মোট বিক্রয় (৳)"><input id="meDamage" type="number" min="0" placeholder="ড্যামেজ মূল্য (৳)"><input id="meDeposit" type="number" min="0" placeholder="নগদ জমা (৳)"><input id="meProfit" type="number" placeholder="লাভ (ঐচ্ছিক)"><button class="btn success" id="meSave" type="button">ম্যানুয়াল হিসাব সংরক্ষণ</button>${last.map(k=>{const e=db.entries[k],i=k.lastIndexOf('_');return `<div class="row"><span>${esc(db.dsrs[k.slice(0,i)]?.name||'?')} ${k.slice(i+1)} · ${money(e.totalSales)} ${e.manual?'(ম্যানুয়াল)':''}</span><button class="btn" type="button" data-medel="${esc(k)}">মুছুন</button></div>`}).join('')}`}
-function monitorHtml(){const s=db.settings,errs=JSON.parse(localStorage.getItem('shahin_errlog')||'[]'),kb=Math.round((localStorage.getItem(KEY)||'').length/1024);return `<h4>অ্যাপ ও ওয়েবসাইট মনিটরিং</h4><div class="notice">অ্যাপ v5.1 · ${navigator.onLine?'🟢 Online':'🔴 Offline'} · স্টোরেজ ${kb} KB · DSR ${Object.keys(db.dsrs).length} · পণ্য ${db.products.length} · Entry ${Object.keys(db.entries).length} · শেষ ১০ ত্রুটি: ${errs.length}</div>${errs.slice(-3).map(x=>`<small>${esc(x)}</small><br>`).join('')}<label>মনিটর করার URL (প্রতি লাইনে একটি)</label><textarea id="cfgMon" placeholder="https://your-site.com">${esc(s.monitorUrls||'')}</textarea><button class="btn success" id="monCheck" type="button">এখনই চেক করুন</button><div id="monOut"></div><div class="notice">Browser-এ থাকা চেক কেবল পৌঁছানো যায় কি না দেখায় (নিরবচ্ছিন্ন 24/7 মনিটরিং নয়—এর জন্য UptimeRobot-এর মতো Server সেবা লাগবে)।</div>`}
-window.addEventListener('error',e=>{try{const l=JSON.parse(localStorage.getItem('shahin_errlog')||'[]');l.push(new Date().toISOString().slice(0,16)+' '+e.message);localStorage.setItem('shahin_errlog',JSON.stringify(l.slice(-10)))}catch{}});
-function bindExtra2(){$('#dashMonth')?.addEventListener('change',e=>{window.dashMonth=e.target.value;render()});$('#meSave')?.addEventListener('click',()=>{const id=$('#meDsr').value,d=$('#meDate').value,sa=$('#meSales').value,dm=$('#meDamage').value,dp=$('#meDeposit').value;if(!id||!d)return alert('DSR ও তারিখ দিন');if([sa,dm,dp].some(x=>x!==''&&!(Number(x)>=0)))return alert('ঋণাত্মক/ভুল সংখ্যা চলবে না');if(sa==='')return alert('মোট বিক্রয় দিন');const k=entryKey(id,d),e=db.entries[k]||{rows:{},opening:{}};e.damageValue=num(dm);e.deposit=num(dp);e.damageValue=Math.min(num(dm),num(sa));e.totalSales=Math.max(0,num(sa)-e.damageValue);e.profit=$('#meProfit').value!==''?sn($('#meProfit').value)-e.damageValue:sn(e.profit);e.manual=true;db.entries[k]=e;recalcChain(id);audit('ম্যানুয়াল হিসাব '+k);save();alert('সংরক্ষিত। সর্বমোট বকেয়া: '+money(e.totalDue));render()});$$('[data-medel]').forEach(b=>b.onclick=()=>{if(!confirm('এই হিসাব মুছবেন?'))return;const k=b.dataset.medel;delete db.entries[k];recalcChain(k.slice(0,k.lastIndexOf('_')));audit('Entry মোছা '+k);save();render()});$('#monCheck')?.addEventListener('click',async()=>{const o=$('#monOut'),u=($('#cfgMon').value||'').split('\n').map(x=>x.trim()).filter(x=>/^https?:\/\//.test(x));o.innerHTML=u.length?'':'<div class="notice">বৈধ URL দিন</div>';for(const x of u){const t=performance.now();try{await fetch(x,{mode:'no-cors',cache:'no-store'});o.innerHTML+=`<div>🟢 ${esc(x)} — ${Math.round(performance.now()-t)}ms</div>`}catch{o.innerHTML+=`<div>🔴 ${esc(x)} — পৌঁছানো যায়নি</div>`}}})}
-document.addEventListener('input',ev=>{const t=ev.target;if(!t.matches||!t.matches('[data-id][data-k],#damageValue,#deposit'))return;let gross=0;$$('.dsr-table tbody tr').forEach(tr=>{const available=+tr.dataset.open+num(tr.querySelector('[data-k=issue]')?.value),ret=Math.min(available,num(tr.querySelector('[data-k=ret]')?.value)),sold=Math.max(0,available-ret);const av=tr.querySelector('.cAvail');if(av)av.textContent=available;tr.querySelector('.cS').textContent=sold;tr.querySelector('.cT').textContent=money(sold*+tr.dataset.rate);gross+=sold*+tr.dataset.rate});const net=Math.max(0,gross-num($('#damageValue').value)),td=net-num($('#deposit').value);if($('#sumGrossSales'))$('#sumGrossSales').textContent=money(gross);$('#sumSales').textContent=money(net);$('#sumTodayDue').textContent=money(td);$('#sumTotalDue').textContent=money(+$('.dsr-bottom').dataset.prev+td)});
+  const sn = (v) => Number(v) || 0;
+  function audit(a) {
+    db.audit = db.audit || [];
+    db.audit.push({
+      t: new Date().toISOString(),
+      who: current?.role || "-",
+      a,
+    });
+    if (db.audit.length > 500) db.audit.shift();
+  }
+  function recalcChain(id) {
+    let prev = num(db.dsrs[id]?.openingDue);
+    Object.keys(db.entries)
+      .filter((k) => k.startsWith(id + "_"))
+      .sort((x, y) =>
+        x.slice(id.length + 1) < y.slice(id.length + 1) ? -1 : 1,
+      )
+      .forEach((k) => {
+        const e = db.entries[k];
+        e.previousDue = prev;
+        e.todayDue = sn(e.totalSales) - num(e.deposit);
+        e.totalDue = prev + e.todayDue;
+        prev = e.totalDue;
+      });
+  }
+  function manualHtml() {
+    const ds = Object.entries(db.dsrs),
+      last = Object.keys(db.entries)
+        .sort((a, b) =>
+          a.slice(a.lastIndexOf("_")) < b.slice(b.lastIndexOf("_")) ? 1 : -1,
+        )
+        .slice(0, 8);
+    return `<h4>ম্যানুয়াল হিসাব (বিক্রয় হাতে বসান/বদলান)</h4><div class="notice">একই DSR+তারিখে আগে হিসাব থাকলে বিক্রয়, ড্যামেজ ও জমা বদলে যাবে। পরের দিনের বকেয়া নিজে থেকে নতুন করে হিসাব হবে।</div><select id="meDsr">${ds.map(([i, d]) => `<option value="${esc(i)}">${esc(d.name)}</option>`).join("")}</select><input id="meDate" type="date" value="${today()}"><input id="meSales" type="number" min="0" placeholder="মোট বিক্রয় (৳)"><input id="meDamage" type="number" min="0" placeholder="ড্যামেজ মূল্য (৳)"><input id="meDeposit" type="number" min="0" placeholder="নগদ জমা (৳)"><input id="meProfit" type="number" placeholder="লাভ (ঐচ্ছিক)"><button class="btn success" id="meSave" type="button">ম্যানুয়াল হিসাব সংরক্ষণ</button>${last
+      .map((k) => {
+        const e = db.entries[k],
+          i = k.lastIndexOf("_");
+        return `<div class="row"><span>${esc(db.dsrs[k.slice(0, i)]?.name || "?")} ${k.slice(i + 1)} · ${money(e.totalSales)} ${e.manual ? "(ম্যানুয়াল)" : ""}</span><button class="btn" type="button" data-medel="${esc(k)}">মুছুন</button></div>`;
+      })
+      .join("")}`;
+  }
+  function monitorHtml() {
+    const s = db.settings,
+      errs = JSON.parse(localStorage.getItem("shahin_errlog") || "[]"),
+      kb = Math.round((localStorage.getItem(KEY) || "").length / 1024);
+    return `<h4>অ্যাপ ও ওয়েবসাইট মনিটরিং</h4><div class="notice">অ্যাপ v5.1 · ${navigator.onLine ? "🟢 Online" : "🔴 Offline"} · স্টোরেজ ${kb} KB · DSR ${Object.keys(db.dsrs).length} · পণ্য ${db.products.length} · Entry ${Object.keys(db.entries).length} · শেষ ১০ ত্রুটি: ${errs.length}</div>${errs
+      .slice(-3)
+      .map((x) => `<small>${esc(x)}</small><br>`)
+      .join(
+        "",
+      )}<label>মনিটর করার URL (প্রতি লাইনে একটি)</label><textarea id="cfgMon" placeholder="https://your-site.com">${esc(s.monitorUrls || "")}</textarea><button class="btn success" id="monCheck" type="button">এখনই চেক করুন</button><div id="monOut"></div><div class="notice">Browser-এ থাকা চেক কেবল পৌঁছানো যায় কি না দেখায় (নিরবচ্ছিন্ন 24/7 মনিটরিং নয়—এর জন্য UptimeRobot-এর মতো Server সেবা লাগবে)।</div>`;
+  }
+  window.addEventListener("error", (e) => {
+    try {
+      const l = JSON.parse(localStorage.getItem("shahin_errlog") || "[]");
+      l.push(new Date().toISOString().slice(0, 16) + " " + e.message);
+      localStorage.setItem("shahin_errlog", JSON.stringify(l.slice(-10)));
+    } catch {}
+  });
+  function bindExtra2() {
+    $("#dashMonth")?.addEventListener("change", (e) => {
+      window.dashMonth = e.target.value;
+      render();
+    });
+    $("#meSave")?.addEventListener("click", () => {
+      const id = $("#meDsr").value,
+        d = $("#meDate").value,
+        sa = $("#meSales").value,
+        dm = $("#meDamage").value,
+        dp = $("#meDeposit").value;
+      if (!id || !d) return alert("DSR ও তারিখ দিন");
+      if ([sa, dm, dp].some((x) => x !== "" && !(Number(x) >= 0)))
+        return alert("ঋণাত্মক/ভুল সংখ্যা চলবে না");
+      if (sa === "") return alert("মোট বিক্রয় দিন");
+      const k = entryKey(id, d),
+        e = db.entries[k] || { rows: {}, opening: {} };
+      e.damageValue = num(dm);
+      e.deposit = num(dp);
+      e.damageValue = Math.min(num(dm), num(sa));
+      e.totalSales = Math.max(0, num(sa) - e.damageValue);
+      e.profit =
+        $("#meProfit").value !== ""
+          ? sn($("#meProfit").value) - e.damageValue
+          : sn(e.profit);
+      e.manual = true;
+      db.entries[k] = e;
+      recalcChain(id);
+      audit("ম্যানুয়াল হিসাব " + k);
+      save();
+      alert("সংরক্ষিত। সর্বমোট বকেয়া: " + money(e.totalDue));
+      render();
+    });
+    $$("[data-medel]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (!confirm("এই হিসাব মুছবেন?")) return;
+          const k = b.dataset.medel;
+          delete db.entries[k];
+          recalcChain(k.slice(0, k.lastIndexOf("_")));
+          audit("Entry মোছা " + k);
+          save();
+          render();
+        }),
+    );
+    $("#monCheck")?.addEventListener("click", async () => {
+      const o = $("#monOut"),
+        u = ($("#cfgMon").value || "")
+          .split("\n")
+          .map((x) => x.trim())
+          .filter((x) => /^https?:\/\//.test(x));
+      o.innerHTML = u.length ? "" : '<div class="notice">বৈধ URL দিন</div>';
+      for (const x of u) {
+        const t = performance.now();
+        try {
+          await fetch(x, { mode: "no-cors", cache: "no-store" });
+          o.innerHTML += `<div>🟢 ${esc(x)} — ${Math.round(performance.now() - t)}ms</div>`;
+        } catch {
+          o.innerHTML += `<div>🔴 ${esc(x)} — পৌঁছানো যায়নি</div>`;
+        }
+      }
+    });
+  }
+  document.addEventListener("input", (ev) => {
+    const t = ev.target;
+    if (!t.matches || !t.matches("[data-id][data-k],#damageValue,#deposit"))
+      return;
+    let gross = 0;
+    $$(".dsr-table tbody tr").forEach((tr) => {
+      const available =
+          +tr.dataset.open + num(tr.querySelector("[data-k=issue]")?.value),
+        ret = Math.min(available, num(tr.querySelector("[data-k=ret]")?.value)),
+        sold = Math.max(0, available - ret);
+      const av = tr.querySelector(".cAvail");
+      if (av) av.textContent = available;
+      tr.querySelector(".cS").textContent = sold;
+      tr.querySelector(".cT").textContent = money(sold * +tr.dataset.rate);
+      gross += sold * +tr.dataset.rate;
+    });
+    const net = Math.max(0, gross - num($("#damageValue").value)),
+      td = net - num($("#deposit").value);
+    if ($("#sumGrossSales")) $("#sumGrossSales").textContent = money(gross);
+    $("#sumSales").textContent = money(net);
+    $("#sumTodayDue").textContent = money(td);
+    $("#sumTotalDue").textContent = money(+$(".dsr-bottom").dataset.prev + td);
+  });
 
-function editModal(title,fields,ok){const o=document.createElement('div');o.className='modal-back';o.innerHTML=`<div class="modal-card"><h3>${esc(title)}</h3>${fields.map(f=>`<label>${esc(f.l)}</label><input id="em_${f.k}" type="${f.t||'text'}" value="${esc(String(f.v??''))}" ${f.t==='password'?'placeholder="ফাঁকা = অপরিবর্তিত"':''}>`).join('')}<div class="row"><button class="btn primary" id="emOk" type="button">সংরক্ষণ</button><button class="btn" id="emNo" type="button">বাতিল</button></div></div>`;document.body.appendChild(o);$('#emNo').onclick=()=>o.remove();$('#emOk').onclick=()=>{const v={};fields.forEach(f=>v[f.k]=$('#em_'+f.k).value);if(ok(v)!==false)o.remove()}}
-window.alert=m=>{let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='show';clearTimeout(window.tT);window.tT=setTimeout(()=>t.className='',3200)};
-function showApp(){current=current||getAuth()||{role:'admin'};$('#login').classList.add('hidden');$('#app').classList.remove('hidden');render()}
-function render(){if(!current)return;applyProductMaster();$('#appName').textContent=db.appName;$('#appSlogan').textContent=db.slogan;const views={dashboard,dsr,products,stock,accounts,expenses:expense,settings,reports,target,support,more,intake,distribution,scanner};$('#view').innerHTML=(views[page]||dashboard)();startBanner();$$('.bottom-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='dsr')document.body.classList.add('dsr-mode');else document.body.classList.remove('dsr-mode');wire()}
-function saveDsr(){if(current.role==='dealer'&&(!db.permissions.edit||!db.permissions.dsrEdit))return alert('আপনার DSR Statement সম্পাদনার অনুমতি নেই');const id=$('#dsrSelect')?.value;if(!id)return alert('Account পেজ থেকে DSR তৈরি করে নির্বাচন করুন');const date=$('#dsrDate').value||today(),key=entryKey(id,date),e=getEntry(id,date)||{rows:{},opening:{}};e.rows=e.rows||{};e.opening=e.opening||{};$$('[data-id][data-k]').forEach(inp=>{const pid=inp.dataset.id;e.rows[pid]=e.rows[pid]||{};e.rows[pid][inp.dataset.k]=num(inp.value)});e.deposit=num($('#deposit').value);e.damageValue=num($('#damageValue').value);for(const p of db.products){const r=e.rows[p.id]||{},opening=num(e.opening[p.id]??r.prev??db.dsrStocks[id]?.[p.id]),available=opening+num(r.issue);if(num(r.ret)>available)return alert('ফেরতের পরিমাণ সর্বমোট প্রাপ্ত স্টকের বেশি হতে পারবে না: '+p.name)}let sales=0,profit=0;db.products.forEach(p=>{const r=e.rows[p.id]||{},opening=num(e.opening[p.id]??r.prev??db.dsrStocks[id]?.[p.id]),issue=num(r.issue),available=opening+issue,ret=num(r.ret),qty=Math.max(0,available-ret);sales+=qty*num(p.sell);profit+=qty*(num(p.sell)-num(p.buy));e.opening[p.id]=opening;db.dsrStocks[id]=db.dsrStocks[id]||{};db.dsrStocks[id][p.id]=ret;});e.previousDue=previousDue(id,date);e.damageValue=Math.min(num(e.damageValue),sales);e.totalSales=Math.max(0,sales-e.damageValue);e.profit=profit-e.damageValue;e.manual=false;db.entries[key]=e;recalcChain(id);audit('DSR হিসাব সংরক্ষণ '+id+' '+date);save();alert('DSR হিসাব সংরক্ষণ হয়েছে। অবিক্রীত ফেরত মাল DSR Stock-এ রাখা হয়েছে।');render()}
-async function renderReportPngBlob(){
- const el=$('#printArea');if(!el)throw Error('আগে রিপোর্ট তৈরি করুন');
- if(!window.html2canvas)throw Error('PNG renderer লোড হয়নি; ইন্টারনেট সংযোগ পরীক্ষা করুন');
- const wide=el.classList.contains('report-detailed');
- const captureWidth=wide?2000:1500;
- const canvas=await window.html2canvas(el,{backgroundColor:'#ffffff',scale:2,useCORS:true,allowTaint:false,logging:false,windowWidth:captureWidth,scrollX:0,scrollY:0,onclone(doc){const target=doc.querySelector('#printArea');if(!target)return;target.style.width=captureWidth+'px';target.style.maxWidth='none';target.style.overflow='visible';target.style.padding='34px';target.style.boxSizing='border-box';target.querySelectorAll('.table-wrap').forEach(x=>{x.style.overflow='visible';x.style.maxHeight='none';x.style.width='100%'});target.querySelectorAll('table').forEach(x=>{x.style.width='100%';x.style.minWidth='0';x.style.tableLayout='auto';x.style.fontSize=wide?'13px':'17px'});target.querySelectorAll('th,td').forEach(x=>{x.style.whiteSpace='normal';x.style.position='static';x.style.padding=wide?'9px 6px':'12px 8px'});}});
- return await new Promise((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error('PNG encode failed')),'image/png'));
-}
-async function exportReportPng(){try{const blob=await renderReportPngBlob();const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='SHAHIN-Report-'+today()+'.png';a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);alert('উচ্চ রেজুলেশনের সম্পূর্ণ রিপোর্ট PNG ডাউনলোড শুরু হয়েছে।')}catch(e){console.error(e);alert('PNG তৈরি করা যায়নি: '+(e.message||'সমস্যা'))}}
-async function shareReportWhatsApp(){try{const blob=await renderReportPngBlob();const file=new File([blob],'SHAHIN-Report-'+today()+'.png',{type:'image/png'});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({files:[file],title:'SHAHIN APP Report',text:'SHAHIN APP Report'});return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);alert('PNG ডাউনলোড হয়েছে। WhatsApp-এ চ্যাট খুলে Downloads থেকে ছবিটি সংযুক্ত করুন।')}catch(e){console.error(e);alert('Share বাতিল হয়েছে বা ব্রাউজার অনুমতি দেয়নি। '+(e.message||''))}}
-function wire(){ $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('#dsrSelect')?.addEventListener('change',e=>{selectedDsr=e.target.value;render()});$('#dsrDate')?.addEventListener('change',e=>{selectedDate=e.target.value;render()});$('#saveDsr')?.addEventListener('click',saveDsr);
-$('#newProduct')?.addEventListener('click',()=>{if(current.role==='dealer'&&!db.permissions.edit)return alert('পণ্য পরিবর্তনের অনুমতি নেই');productForm()});$$('[data-editprod]').forEach(b=>b.onclick=()=>{if(current.role==='dealer'&&!db.permissions.edit)return alert('পণ্য পরিবর্তনের অনুমতি নেই');productForm(db.products.find(p=>p.id==b.dataset.editprod))});$$('[data-delprod]').forEach(b=>b.onclick=()=>{if(current.role==='dealer'&&!db.permissions.edit)return alert('পণ্য পরিবর্তনের অনুমতি নেই');if(confirm('পণ্যটি মুছবেন?')){db.products=db.products.filter(p=>p.id!=b.dataset.delprod);save();render()}});$('#productSearch')?.addEventListener('input',e=>$$('tbody tr').forEach(tr=>tr.style.display=tr.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'':'none'));
-$('#saveDealer')?.addEventListener('click',async()=>{const name=$('#dealerName').value.trim(),pin=$('#dealerPinInput').value.trim();if(!name||!/^[0-9]{6,12}$/.test(pin))return alert('Dealer নাম এবং ৬–১২ সংখ্যার PIN দিন');if(pin===MASTER_ADMIN_PIN)return alert('Admin PIN Dealer PIN হিসেবে ব্যবহার করা যাবে না');if(Object.values(db.dealers).some(d=>d.pin===pin))return alert('এই PIN অন্য Dealer ব্যবহার করছেন');if(!cloudToken||cloudRole!=='admin')return alert('অন্য ডিভাইসে Dealer লগইন চালু করতে আগে Admin হিসেবে Cloud Login করুন। Cloud Initialize সম্পন্ন না থাকলে Settings → Cloud Sync থেকে Initialize করুন।');const id='dealer_'+Date.now();db.dealers[id]={name,area:$('#dealerArea').value.trim(),pin,active:true,createdAt:new Date().toISOString()};save();await syncDealerMutation('নতুন Dealer Account তৈরি');render()});$$('[data-editdealer]').forEach(b=>b.onclick=()=>{const d=db.dealers[b.dataset.editdealer];editModal('Dealer সম্পাদনা',[{k:'name',l:'নাম',v:d.name},{k:'area',l:'এলাকা',v:d.area},{k:'pin',l:'নতুন PIN (৬–১২ সংখ্যা)',t:'password'}],v=>{if(!v.name.trim()){alert('নাম লিখুন');return false}if(v.pin&&(!/^\d{6,12}$/.test(v.pin)||v.pin===db.adminPin)){alert('PIN ৬–১২ সংখ্যা এবং Admin PIN থেকে আলাদা হতে হবে');return false}d.name=v.name.trim();d.area=v.area;if(v.pin)d.pin=v.pin;audit('Dealer সম্পাদনা');save();syncDealerMutation('Dealer Account সম্পাদনা').then(()=>render());return false})});$$('[data-deldealer]').forEach(b=>b.onclick=async()=>{if(!cloudToken||cloudRole!=='admin')return alert('Dealer Account মুছতে/Cloud-এ আপডেট করতে Admin Cloud Login প্রয়োজন।');if(confirm('Dealer Account মুছবেন?')){delete db.dealers[b.dataset.deldealer];save();await syncDealerMutation('Dealer Account মুছে ফেলা');render()}});$('#addDsrAccount')?.addEventListener('click',()=>{const name=$('#dsrName').value.trim();if(!name)return alert('DSR নাম লিখুন');const id='dsr_'+Date.now();db.dsrs[id]={name,mobile:$('#dsrMobile').value,area:$('#dsrArea').value,dailyTarget:num($('#dsrDaily').value),monthlyTarget:num($('#dsrMonthly').value),active:true};db.dsrStocks[id]={};selectedDsr=id;save();alert('DSR প্রোফাইল Account পেজে তৈরি হয়েছে');render()});$$('[data-editdsr]').forEach(b=>b.onclick=()=>{const d=db.dsrs[b.dataset.editdsr];editModal('DSR সম্পাদনা',[{k:'name',l:'নাম',v:d.name},{k:'area',l:'এলাকা',v:d.area},{k:'mobile',l:'মোবাইল',v:d.mobile},{k:'dt',l:'দৈনিক টার্গেট ৳',v:d.dailyTarget,t:'number'},{k:'mt',l:'মাসিক টার্গেট ৳',v:d.monthlyTarget,t:'number'}],v=>{if(!v.name.trim()){alert('নাম লিখুন');return false}d.name=v.name.trim();d.area=v.area;d.mobile=v.mobile;d.dailyTarget=num(v.dt);d.monthlyTarget=num(v.mt);audit('DSR সম্পাদনা');save();render()})});$$('[data-deldsr]').forEach(b=>b.onclick=()=>{if(confirm('DSR প্রোফাইল মুছবেন? পুরোনো হিসাব থাকবে, কিন্তু তালিকা থেকে সরবে.')){db.dsrs[b.dataset.deldsr].active=false;save();render()}});
-$('#saveExpense')?.addEventListener('click',()=>{const amount=num($('#expAmount').value);if(!amount)return alert('টাকার পরিমাণ দিন');db.expenses.push({dsr:$('#expDsr').value,type:$('#expType').value,amount,note:$('#expNote').value,date:today()});save();render()});$$('[data-expedit]').forEach(b=>b.onclick=()=>{const e=db.expenses[+b.dataset.expedit];editModal('খরচ সম্পাদনা',[{k:'amount',l:'টাকার পরিমাণ',v:e.amount,t:'number'},{k:'note',l:'বিবরণ',v:e.note||''}],v=>{if(!(Number(v.amount)>0)){alert('সঠিক টাকার পরিমাণ দিন');return false}e.amount=num(v.amount);e.note=v.note;save();render()})});$$('[data-expdel]').forEach(b=>b.onclick=()=>{if(confirm('এই খরচের এন্ট্রি মুছবেন?')){db.expenses.splice(+b.dataset.expdel,1);save();render()}});$('#saveTarget')?.addEventListener('click',()=>{db.target=num($('#targetInput').value);save();render()});
-$('#receivedQty')?.addEventListener('input',()=>{const p=db.products.find(x=>x.id==$('#inProduct')?.value);if(p)$('#receivedAmount').value=(num($('#receivedQty').value)*num(p.buy)).toFixed(2)});$('#inProduct')?.addEventListener('change',()=>{const p=db.products.find(x=>x.id==$('#inProduct').value);if(p)$('#receivedAmount').value=(num($('#receivedQty')?.value)*num(p.buy)).toFixed(2)});$('#receive')?.addEventListener('click',()=>{const p=db.products.find(x=>x.id==$('#inProduct').value),q=num($('#receivedQty').value),challan=num($('#inQty').value),paid=num($('#companyPaid')?.value),receivedAmount=num($('#receivedAmount')?.value);if(!p||(!q&&!paid))return alert('মাল গ্রহণের পরিমাণ অথবা কোম্পানিকে পরিশোধের টাকা দিন');if(challan&&q>challan)return alert('মাল গ্রহণের পরিমাণ চালানের চেয়ে বেশি হতে পারে না');if(q){p.generalStock=num(p.generalStock)+q;db.receipts.push({date:today(),product:p.id,challan,received:q});}db.companyLedger=db.companyLedger||[];db.companyLedger.push({date:today(),product:p.id,receivedAmount,paidAmount:paid});save();alert('মাল গ্রহণ ও কোম্পানির হিসাব সংরক্ষণ হয়েছে');render()});$('#giveStock')?.addEventListener('click',()=>{const p=db.products.find(x=>x.id==$('#distProduct').value),q=num($('#distQty').value),id=$('#distDsr').value;if(!p||!id||!q)return alert('DSR, পণ্য ও পরিমাণ দিন');if(num(p.generalStock)<q)return alert('General Stock-এ পর্যাপ্ত মাল নেই');const date=today(),key=entryKey(id,date);let e=db.entries[key]||{rows:{},opening:{},deposit:0,damageValue:0};e.rows=e.rows||{};e.opening=e.opening||{};if(e.opening[p.id]==null)e.opening[p.id]=num(db.dsrStocks[id]?.[p.id]);e.rows[p.id]=e.rows[p.id]||{};e.rows[p.id].issue=num(e.rows[p.id].issue)+q;db.entries[key]=e;p.generalStock-=q;db.dsrStocks[id]=db.dsrStocks[id]||{};db.dsrStocks[id][p.id]=num(db.dsrStocks[id][p.id])+q;save();alert('General Stock কমেছে এবং DSR Stock বেড়েছে');render()});
-$$('[data-stocktab]').forEach(b=>b.onclick=()=>{stockTab=b.dataset.stocktab;render()});$('#stockDsr')?.addEventListener('change',e=>{window.stockDsr=e.target.value;render()});
-$$('[data-setting]').forEach(b=>b.onclick=()=>{window.settingIndex=Number(b.dataset.setting);render()});$('#saveSetting')?.addEventListener('click',async()=>{const i=window.settingIndex??0,s=db.settings;const val=id=>$('#'+id)?.value;switch(i){case 0:db.appName=val('cfgName')||db.appName;db.slogan=val('cfgSlogan')||'';db.companyReceivable=num(val('cfgCompanyDue'));break;case 1:db.target=num(val('cfgTarget'));$$('[data-dt]').forEach(x=>{if(db.dsrs[x.dataset.dt])db.dsrs[x.dataset.dt].dailyTarget=num(x.value)});$$('[data-mt]').forEach(x=>{if(db.dsrs[x.dataset.mt])db.dsrs[x.dataset.mt].monthlyTarget=num(x.value)});s.currency=val('cfgCurrency')||'৳';break;case 2:['view','edit','dsrView','dsrEdit','products','stock','expenses','reports','accounts'].forEach(k=>db.permissions[k]=$('#perm_'+k).checked);break;case 3:s.defaultProductActive=val('cfgProductActive')==='true';break;case 4:db.companyReceivable=num(val('cfgCompanyDue2'));$$('[data-od]').forEach(x=>{if(db.dsrs[x.dataset.od])db.dsrs[x.dataset.od].openingDue=num(x.value)});break;case 5:s.bannerEnabled=val('cfgBannerEnabled')==='true';s.bannerSeconds=Math.max(1,num(val('cfgBannerSeconds'))||5);(s.banners||[]).forEach((b,i)=>{b.text=$('#bt'+i)?.value||'';const l=($('#bl'+i)?.value||'').trim();b.link=/^https?:\/\//.test(l)?l:'';});break;case 6:s.reportCompany=val('cfgRepCompany')||'';s.reportAddress=val('cfgRepAddr')||'';s.reportPhone=val('cfgRepPhone')||'';s.reportHeaderNote=val('cfgRepHead')||'';s.reportFooterNote=val('cfgRepFoot')||'';s.reportTitle=val('cfgReportTitle')||'Report';s.reportSubtitle=val('cfgReportSubtitle')||'';break;case 7:s.signatureName=val('cfgSignatureName')||'';s.signatureRole=val('cfgSignatureRole')||'';for(const [id,key] of [['cfgSignatureImage','signatureImage'],['cfgReportLogo','reportLogo']]){const f=$('#'+id)?.files?.[0];if(f)s[key]=await img2data(f,700)}break;case 8:s.notifications=val('cfgNotifications')==='true';s.agentName=(val('cfgAgentName')||'Shahin Assistant').trim();s.aiNote=val('cfgAiNote')||'';s.scannerApiUrl=val('cfgScanUrl')||'';s.scannerApiKey=val('cfgScanKey')||'';s.aiApiUrl=val('cfgAiUrl')||'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';s.aiApiKey=val('cfgAiKey')||'';s.aiModel=val('cfgAiModel')||'gemini-flash-latest';break;case 10:db.adminPin=MASTER_ADMIN_PIN;db.setup=true;if(val('newDealerPin')){const pin=val('newDealerPin'),id=val('cfgDealerPinTarget');if(!/^\d{6,12}$/.test(pin)||pin===MASTER_ADMIN_PIN)return alert('Dealer PIN ৬–১২ সংখ্যার হতে হবে এবং Admin PIN থেকে আলাদা হতে হবে');const target=db.dealers[id]||(id==='dealer_legacy'?db.dealer:null);if(!target)return alert('Dealer Account নির্বাচন করুন');if(Object.entries(db.dealers).some(([other,d])=>other!==id&&d.pin===pin))return alert('এই PIN অন্য Dealer ব্যবহার করছেন');target.pin=pin;}if(val('newDealerPin')&&(!cloudToken||cloudRole!=='admin'))return alert('অন্য ডিভাইসে নতুন Dealer PIN চালু করতে আগে Admin Cloud Login করুন।');break;case 11:s.apiUrl=val('cfgCloudUrl')||'';s.apiKey=val('cfgCloudKey')||'';cloudSetConfig(s.apiUrl,s.apiKey);break;case 12:s.advancedNote=val('cfgAdvanced')||'';s.theme=val('cfgTheme')||'blue';s.monitorUrls=val('cfgMon')||'';break;}save();if(i===10&&cloudToken&&cloudRole==='admin'){try{await cloudPushNow()}catch(e){alert('Settings লোকালি সংরক্ষিত, কিন্তু Cloud Sync হয়নি: '+e.message)}}alert('Settings সংরক্ষণ হয়েছে');render()});bindExtra2();bindExtra();$('#cloudInitBtn')?.addEventListener('click',async()=>{try{if(!cloudCfg.url||!cloudCfg.key)throw Error('আগে URL ও Publishable/anon key লিখে Settings সংরক্ষণ করুন');if(!confirm('প্রথম Cloud Initialize বর্তমান ডিভাইসের সব ডেটা Cloud-এ আপলোড করবে। Cloud-এ আগে ডেটা থাকলে সেটি প্রতিস্থাপিত হতে পারে। JSON Backup নেওয়া আছে?'))return;$('#cloudStatus').textContent='Cloud initialize হচ্ছে…';const d=await cloudBootstrap();$('#cloudStatus').textContent='Cloud চালু হয়েছে · revision '+(d.revision||1);alert('Cloud চালু হয়েছে। এখন অন্য ডিভাইসে একই PIN দিয়ে প্রবেশ করুন।')}catch(e){$('#cloudStatus').textContent='Cloud error: '+e.message;alert('Cloud চালু হয়নি: '+e.message)}});$('#cloudUploadNow')?.addEventListener('click',async()=>{try{await cloudPushNow();alert('এই ডিভাইসের ডেটা Cloud-এ আপলোড হয়েছে।')}catch(e){alert('আপলোড হয়নি: '+e.message)}});$('#cloudDownloadNow')?.addEventListener('click',async()=>{try{await cloudPullNow();alert('Cloud থেকে সর্বশেষ ডেটা আনা হয়েছে।')}catch(e){alert('ডেটা আনা যায়নি: '+e.message)}});$('#migrateLocalToCloudBtn')?.addEventListener('click',async()=>{try{await migrateLocalAdminDataToCloud()}catch(e){alert('Local Data Migration হয়নি: '+e.message)}});$('#backupBtn')?.addEventListener('click',backup);$('#restoreFile')?.addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data||!Array.isArray(data.products)||!data.entries||typeof data.entries!=='object'||!data.dsrs||typeof data.dsrs!=='object')throw Error();db={...fresh(),...data,adminPin:MASTER_ADMIN_PIN,setup:true};db.settings={...fresh().settings,...(data.settings||{})};db.permissions={...fresh().permissions,...(data.permissions||{})};db.dsrs=Array.isArray(db.dsrs)?Object.fromEntries(db.dsrs.map((d,i)=>[d.id||('legacy_dsr_'+i),d])):db.dsrs;db.dealers=db.dealers||{};db.dsrStocks=db.dsrStocks||{};db.expenses=Array.isArray(db.expenses)?db.expenses:[];db.banners=db.banners||[];save();alert('ব্যাকআপ পুনরুদ্ধার হয়েছে');render()}catch{alert('সঠিক SHAHIN APP JSON ব্যাকআপ নয়')}});
-$('#runReport')?.addEventListener('click',()=>{window.rawRT=$('#reportType').value;reportType=window.rawRT.startsWith('custom:')?((db.settings.customReports||[]).find(c=>'custom:'+c.id===window.rawRT)?.base||'dsr'):window.rawRT;reportFrom=$('#reportFrom').value;reportTo=$('#reportTo').value;if(!reportFrom||!reportTo||reportFrom>reportTo)return alert('সঠিক শুরুর ও শেষ তারিখ নির্বাচন করুন');$('#reportResult').innerHTML=reportResult()});$('#printReport')?.addEventListener('click',()=>window.print());$('#pngReport')?.addEventListener('click',exportReportPng);$('#whatsappReport')?.addEventListener('click',shareReportWhatsApp);const chatSend=async()=>{const input=$('#ask'),box=$('#chatMessages');if(!input||!box)return;const question=input.value.trim();if(!question)return;const user=document.createElement('div');user.className='chat-msg user';user.textContent=question;box.appendChild(user);input.value='';const typing=document.createElement('div');typing.className='chat-msg bot typing';typing.textContent='উত্তর তৈরি হচ্ছে…';box.appendChild(typing);box.scrollTop=box.scrollHeight;let answer='';try{answer=await aiAsk(question)||''}catch{}const q=question.toLowerCase(),st=allStats(),agent=esc(db.settings.agentName||'Shahin Assistant'),company=(db.companyLedger||[]),got=company.reduce((a,x)=>a+num(x.receivedAmount),0),paid=company.reduce((a,x)=>a+num(x.paidAmount),0),bal=got-paid;if(answer){}else if(q.includes('কোম্পানি')||q.includes('মাল গ্রহণ')||q.includes('পরিশোধ'))answer=`মাল গ্রহণের মোট মূল্য ${money(got)}। কোম্পানিকে পরিশোধ ${money(paid)}। ${bal>=0?'কোম্পানি পাবে':'আপনি পাবেন'} ${money(Math.abs(bal))}।`;else if(q.includes('বকেয়া'))answer=`বর্তমান মোট বকেয়া ${money(st.due)}।`;else if(q.includes('বিক্রি'))answer=`সংরক্ষিত মোট বিক্রয় ${money(st.sales)}।`;else if(q.includes('স্টক'))answer=`General Stock-এর মোট মূল্য ${money(st.stock)}। DSR Stock-এর আলাদা হিসাব রিপোর্ট পেজে পাওয়া যাবে।`;else if(q.includes('জমা'))answer=`মোট নগদ জমা ${money(st.deposit)}।`;else if(q.includes('লাভ'))answer=`সংরক্ষিত মোট লাভ ${money(st.profit)}।`;else answer=`আমি বিক্রয় ${money(st.sales)}, নগদ জমা ${money(st.deposit)}, মোট বকেয়া ${money(st.due)} এবং General Stock-এর মূল্য ${money(st.stock)} দেখতে পাচ্ছি। কোন হিসাবটি জানতে চান?`;typing.remove();const reply=document.createElement('div');reply.className='chat-msg bot';const name=document.createElement('b');name.textContent=agent;const para=document.createElement('p');para.textContent=answer;reply.append(name,para);box.appendChild(reply);box.scrollTop=box.scrollHeight};$('#chatForm')?.addEventListener('submit',e=>{e.preventDefault();chatSend()});}
-function productForm(p){const edit=!!p,form=`<div class="modal-card"><h3>${edit?'পণ্য সম্পাদনা':'নতুন পণ্য যোগ'}</h3><label>পণ্যের নাম</label><input id="mProdName" value="${esc(p?.name||'')}"><label>একক</label><select id="mProdUnit">${UNITS.map(u=>`<option ${p?.unit===u?'selected':''}>${u}</option>`).join('')}</select><label>ক্রয়মূল্য</label><input id="mProdBuy" type="number" min="0" value="${num(p?.buy)}"><label>বিক্রয়মূল্য</label><input id="mProdSell" type="number" min="0" value="${num(p?.sell)}"><div class="toolbar"><button class="btn primary" id="saveProduct">সংরক্ষণ</button><button class="btn" id="closeModal">বাতিল</button></div></div>`;$('#modalRoot').innerHTML=`<div class="modal-backdrop">${form}</div>`;$('#closeModal').onclick=()=>$('#modalRoot').innerHTML='';$('#saveProduct').onclick=()=>{const name=$('#mProdName').value.trim();if(!name)return alert('পণ্যের নাম দিন');const data={name,unit:$('#mProdUnit').value,buy:num($('#mProdBuy').value),sell:num($('#mProdSell').value),active:db.settings.defaultProductActive!==false};if(edit)Object.assign(p,data);else db.products.push({id:Date.now(),...data,generalStock:0});save();$('#modalRoot').innerHTML='';render()}}
-function fileData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)})}
-function backup(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='shahin-app-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-saveMigrationSnapshot();current=getAuth();if(current){if(cloudToken)cloudRole=current.role||'';showApp();if(cloudToken)cloudStartPolling()}else{$('#login').classList.remove('hidden');loginMode()}
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  function editModal(title, fields, ok) {
+    const o = document.createElement("div");
+    o.className = "modal-back";
+    o.innerHTML = `<div class="modal-card"><h3>${esc(title)}</h3>${fields.map((f) => `<label>${esc(f.l)}</label><input id="em_${f.k}" type="${f.t || "text"}" value="${esc(String(f.v ?? ""))}" ${f.t === "password" ? 'placeholder="ফাঁকা = অপরিবর্তিত"' : ""}>`).join("")}<div class="row"><button class="btn primary" id="emOk" type="button">সংরক্ষণ</button><button class="btn" id="emNo" type="button">বাতিল</button></div></div>`;
+    document.body.appendChild(o);
+    $("#emNo").onclick = () => o.remove();
+    $("#emOk").onclick = () => {
+      const v = {};
+      fields.forEach((f) => (v[f.k] = $("#em_" + f.k).value));
+      if (ok(v) !== false) o.remove();
+    };
+  }
+  window.alert = (m) => {
+    let t = $("#toast");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "toast";
+      document.body.appendChild(t);
+    }
+    t.textContent = m;
+    t.className = "show";
+    clearTimeout(window.tT);
+    window.tT = setTimeout(() => (t.className = ""), 3200);
+  };
+  function showApp() {
+    current = current || getAuth() || { role: "admin" };
+    $("#login").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    render();
+  }
+  function render() {
+    if (!current) return;
+    applyProductMaster();
+    $("#appName").textContent = db.appName;
+    $("#appSlogan").textContent = db.slogan;
+    const views = {
+      dashboard,
+      dsr,
+      products,
+      stock,
+      accounts,
+      expenses: expense,
+      settings,
+      reports,
+      target,
+      support,
+      more,
+      intake,
+      distribution,
+      scanner,
+    };
+    $("#view").innerHTML = (views[page] || dashboard)();
+    startBanner();
+    $$(".bottom-nav button").forEach((b) =>
+      b.classList.toggle("active", b.dataset.page === page),
+    );
+    if (page === "dsr") document.body.classList.add("dsr-mode");
+    else document.body.classList.remove("dsr-mode");
+    wire();
+  }
+  function saveDsr() {
+    if (
+      current.role === "dealer" &&
+      (!db.permissions.edit || !db.permissions.dsrEdit)
+    )
+      return alert("আপনার DSR Statement সম্পাদনার অনুমতি নেই");
+    const id = $("#dsrSelect")?.value;
+    if (!id) return alert("Account পেজ থেকে DSR তৈরি করে নির্বাচন করুন");
+    const date = $("#dsrDate").value || today(),
+      key = entryKey(id, date),
+      e = getEntry(id, date) || { rows: {}, opening: {} };
+    e.rows = e.rows || {};
+    e.opening = e.opening || {};
+    $$("[data-id][data-k]").forEach((inp) => {
+      const pid = inp.dataset.id;
+      e.rows[pid] = e.rows[pid] || {};
+      e.rows[pid][inp.dataset.k] = num(inp.value);
+    });
+    e.deposit = num($("#deposit").value);
+    e.damageValue = num($("#damageValue").value);
+    for (const p of db.products) {
+      const r = e.rows[p.id] || {},
+        opening = num(e.opening[p.id] ?? r.prev ?? db.dsrStocks[id]?.[p.id]),
+        available = opening + num(r.issue);
+      if (num(r.ret) > available)
+        return alert(
+          "ফেরতের পরিমাণ সর্বমোট প্রাপ্ত স্টকের বেশি হতে পারবে না: " + p.name,
+        );
+    }
+    let sales = 0,
+      profit = 0;
+    db.products.forEach((p) => {
+      const r = e.rows[p.id] || {},
+        opening = num(e.opening[p.id] ?? r.prev ?? db.dsrStocks[id]?.[p.id]),
+        issue = num(r.issue),
+        available = opening + issue,
+        ret = num(r.ret),
+        qty = Math.max(0, available - ret);
+      sales += qty * num(p.sell);
+      profit += qty * (num(p.sell) - num(p.buy));
+      e.opening[p.id] = opening;
+      db.dsrStocks[id] = db.dsrStocks[id] || {};
+      db.dsrStocks[id][p.id] = ret;
+    });
+    e.previousDue = previousDue(id, date);
+    e.damageValue = Math.min(num(e.damageValue), sales);
+    e.totalSales = Math.max(0, sales - e.damageValue);
+    e.profit = profit - e.damageValue;
+    e.manual = false;
+    db.entries[key] = e;
+    recalcChain(id);
+    audit("DSR হিসাব সংরক্ষণ " + id + " " + date);
+    save();
+    alert("DSR হিসাব সংরক্ষণ হয়েছে। অবিক্রীত ফেরত মাল DSR Stock-এ রাখা হয়েছে।");
+    render();
+  }
+  async function renderReportPngBlob() {
+    const el = $("#printArea");
+    if (!el) throw Error("আগে রিপোর্ট তৈরি করুন");
+    if (!window.html2canvas)
+      throw Error("PNG renderer লোড হয়নি; ইন্টারনেট সংযোগ পরীক্ষা করুন");
+    const wide = el.classList.contains("report-detailed");
+    const captureWidth = wide ? 2000 : 1500;
+    const canvas = await window.html2canvas(el, {
+      backgroundColor: "#ffffff",
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      logging: false,
+      windowWidth: captureWidth,
+      scrollX: 0,
+      scrollY: 0,
+      onclone(doc) {
+        const target = doc.querySelector("#printArea");
+        if (!target) return;
+        target.style.width = captureWidth + "px";
+        target.style.maxWidth = "none";
+        target.style.overflow = "visible";
+        target.style.padding = "34px";
+        target.style.boxSizing = "border-box";
+        target.querySelectorAll(".table-wrap").forEach((x) => {
+          x.style.overflow = "visible";
+          x.style.maxHeight = "none";
+          x.style.width = "100%";
+        });
+        target.querySelectorAll("table").forEach((x) => {
+          x.style.width = "100%";
+          x.style.minWidth = "0";
+          x.style.tableLayout = "auto";
+          x.style.fontSize = wide ? "13px" : "17px";
+        });
+        target.querySelectorAll("th,td").forEach((x) => {
+          x.style.whiteSpace = "normal";
+          x.style.position = "static";
+          x.style.padding = wide ? "9px 6px" : "12px 8px";
+        });
+      },
+    });
+    return await new Promise((res, rej) =>
+      canvas.toBlob(
+        (b) => (b ? res(b) : rej(Error("PNG encode failed"))),
+        "image/png",
+      ),
+    );
+  }
+  async function exportReportPng() {
+    try {
+      const blob = await renderReportPngBlob();
+      const a = document.createElement("a"),
+        url = URL.createObjectURL(blob);
+      a.href = url;
+      a.download = "SHAHIN-Report-" + today() + ".png";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      alert("উচ্চ রেজুলেশনের সম্পূর্ণ রিপোর্ট PNG ডাউনলোড শুরু হয়েছে।");
+    } catch (e) {
+      console.error(e);
+      alert("PNG তৈরি করা যায়নি: " + (e.message || "সমস্যা"));
+    }
+  }
+  async function shareReportWhatsApp() {
+    try {
+      const blob = await renderReportPngBlob();
+      const file = new File([blob], "SHAHIN-Report-" + today() + ".png", {
+        type: "image/png",
+      });
+      if (
+        navigator.share &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          files: [file],
+          title: "SHAHIN APP Report",
+          text: "SHAHIN APP Report",
+        });
+        return;
+      }
+      const url = URL.createObjectURL(blob),
+        a = document.createElement("a");
+      a.href = url;
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      alert(
+        "PNG ডাউনলোড হয়েছে। WhatsApp-এ চ্যাট খুলে Downloads থেকে ছবিটি সংযুক্ত করুন।",
+      );
+    } catch (e) {
+      console.error(e);
+      alert("Share বাতিল হয়েছে বা ব্রাউজার অনুমতি দেয়নি। " + (e.message || ""));
+    }
+  }
+  function wire() {
+    $$("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+    $("#dsrSelect")?.addEventListener("change", (e) => {
+      selectedDsr = e.target.value;
+      render();
+    });
+    $("#dsrDate")?.addEventListener("change", (e) => {
+      selectedDate = e.target.value;
+      render();
+    });
+    $("#saveDsr")?.addEventListener("click", saveDsr);
+    $("#newProduct")?.addEventListener("click", () => {
+      if (current.role === "dealer" && !db.permissions.edit)
+        return alert("পণ্য পরিবর্তনের অনুমতি নেই");
+      productForm();
+    });
+    $$("[data-editprod]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (current.role === "dealer" && !db.permissions.edit)
+            return alert("পণ্য পরিবর্তনের অনুমতি নেই");
+          productForm(db.products.find((p) => p.id == b.dataset.editprod));
+        }),
+    );
+    $$("[data-delprod]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (current.role === "dealer" && !db.permissions.edit)
+            return alert("পণ্য পরিবর্তনের অনুমতি নেই");
+          if (confirm("পণ্যটি মুছবেন?")) {
+            db.products = db.products.filter((p) => p.id != b.dataset.delprod);
+            save();
+            render();
+          }
+        }),
+    );
+    $("#productSearch")?.addEventListener("input", (e) =>
+      $$("tbody tr").forEach(
+        (tr) =>
+          (tr.style.display = tr.textContent
+            .toLowerCase()
+            .includes(e.target.value.toLowerCase())
+            ? ""
+            : "none"),
+      ),
+    );
+    $("#saveDealer")?.addEventListener("click", async () => {
+      const name = $("#dealerName").value.trim(),
+        pin = $("#dealerPinInput").value.trim();
+      if (!name || !/^[0-9]{6,12}$/.test(pin))
+        return alert("Dealer নাম এবং ৬–১২ সংখ্যার PIN দিন");
+      if (pin === MASTER_ADMIN_PIN)
+        return alert("Admin PIN Dealer PIN হিসেবে ব্যবহার করা যাবে না");
+      if (Object.values(db.dealers).some((d) => d.pin === pin))
+        return alert("এই PIN অন্য Dealer ব্যবহার করছেন");
+      if (!cloudToken || cloudRole !== "admin")
+        return alert(
+          "অন্য ডিভাইসে Dealer লগইন চালু করতে আগে Admin হিসেবে Cloud Login করুন। Cloud Initialize সম্পন্ন না থাকলে Settings → Cloud Sync থেকে Initialize করুন।",
+        );
+      const id = "dealer_" + Date.now();
+      db.dealers[id] = {
+        name,
+        area: $("#dealerArea").value.trim(),
+        pin,
+        active: true,
+        createdAt: new Date().toISOString(),
+      };
+      save();
+      await syncDealerMutation("নতুন Dealer Account তৈরি");
+      render();
+    });
+    $$("[data-editdealer]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const d = db.dealers[b.dataset.editdealer];
+          editModal(
+            "Dealer সম্পাদনা",
+            [
+              { k: "name", l: "নাম", v: d.name },
+              { k: "area", l: "এলাকা", v: d.area },
+              { k: "pin", l: "নতুন PIN (৬–১২ সংখ্যা)", t: "password" },
+            ],
+            (v) => {
+              if (!v.name.trim()) {
+                alert("নাম লিখুন");
+                return false;
+              }
+              if (
+                v.pin &&
+                (!/^\d{6,12}$/.test(v.pin) || v.pin === db.adminPin)
+              ) {
+                alert("PIN ৬–১২ সংখ্যা এবং Admin PIN থেকে আলাদা হতে হবে");
+                return false;
+              }
+              d.name = v.name.trim();
+              d.area = v.area;
+              if (v.pin) d.pin = v.pin;
+              audit("Dealer সম্পাদনা");
+              save();
+              syncDealerMutation("Dealer Account সম্পাদনা").then(() =>
+                render(),
+              );
+              return false;
+            },
+          );
+        }),
+    );
+    $$("[data-deldealer]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          if (!cloudToken || cloudRole !== "admin")
+            return alert(
+              "Dealer Account মুছতে/Cloud-এ আপডেট করতে Admin Cloud Login প্রয়োজন।",
+            );
+          if (confirm("Dealer Account মুছবেন?")) {
+            delete db.dealers[b.dataset.deldealer];
+            save();
+            await syncDealerMutation("Dealer Account মুছে ফেলা");
+            render();
+          }
+        }),
+    );
+    $("#addDsrAccount")?.addEventListener("click", () => {
+      const name = $("#dsrName").value.trim();
+      if (!name) return alert("DSR নাম লিখুন");
+      const id = "dsr_" + Date.now();
+      db.dsrs[id] = {
+        name,
+        mobile: $("#dsrMobile").value,
+        area: $("#dsrArea").value,
+        dailyTarget: num($("#dsrDaily").value),
+        monthlyTarget: num($("#dsrMonthly").value),
+        active: true,
+      };
+      db.dsrStocks[id] = {};
+      selectedDsr = id;
+      save();
+      alert("DSR প্রোফাইল Account পেজে তৈরি হয়েছে");
+      render();
+    });
+    $$("[data-editdsr]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const d = db.dsrs[b.dataset.editdsr];
+          editModal(
+            "DSR সম্পাদনা",
+            [
+              { k: "name", l: "নাম", v: d.name },
+              { k: "area", l: "এলাকা", v: d.area },
+              { k: "mobile", l: "মোবাইল", v: d.mobile },
+              { k: "dt", l: "দৈনিক টার্গেট ৳", v: d.dailyTarget, t: "number" },
+              {
+                k: "mt",
+                l: "মাসিক টার্গেট ৳",
+                v: d.monthlyTarget,
+                t: "number",
+              },
+            ],
+            (v) => {
+              if (!v.name.trim()) {
+                alert("নাম লিখুন");
+                return false;
+              }
+              d.name = v.name.trim();
+              d.area = v.area;
+              d.mobile = v.mobile;
+              d.dailyTarget = num(v.dt);
+              d.monthlyTarget = num(v.mt);
+              audit("DSR সম্পাদনা");
+              save();
+              render();
+            },
+          );
+        }),
+    );
+    $$("[data-deldsr]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (
+            confirm(
+              "DSR প্রোফাইল মুছবেন? পুরোনো হিসাব থাকবে, কিন্তু তালিকা থেকে সরবে.",
+            )
+          ) {
+            db.dsrs[b.dataset.deldsr].active = false;
+            save();
+            render();
+          }
+        }),
+    );
+    $("#saveExpense")?.addEventListener("click", () => {
+      const amount = num($("#expAmount").value);
+      if (!amount) return alert("টাকার পরিমাণ দিন");
+      db.expenses.push({
+        dsr: $("#expDsr").value,
+        type: $("#expType").value,
+        amount,
+        note: $("#expNote").value,
+        date: today(),
+      });
+      save();
+      render();
+    });
+    $$("[data-expedit]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const e = db.expenses[+b.dataset.expedit];
+          editModal(
+            "খরচ সম্পাদনা",
+            [
+              { k: "amount", l: "টাকার পরিমাণ", v: e.amount, t: "number" },
+              { k: "note", l: "বিবরণ", v: e.note || "" },
+            ],
+            (v) => {
+              if (!(Number(v.amount) > 0)) {
+                alert("সঠিক টাকার পরিমাণ দিন");
+                return false;
+              }
+              e.amount = num(v.amount);
+              e.note = v.note;
+              save();
+              render();
+            },
+          );
+        }),
+    );
+    $$("[data-expdel]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (confirm("এই খরচের এন্ট্রি মুছবেন?")) {
+            db.expenses.splice(+b.dataset.expdel, 1);
+            save();
+            render();
+          }
+        }),
+    );
+    $("#saveTarget")?.addEventListener("click", () => {
+      db.target = num($("#targetInput").value);
+      save();
+      render();
+    });
+    $("#receivedQty")?.addEventListener("input", () => {
+      const p = db.products.find((x) => x.id == $("#inProduct")?.value);
+      if (p)
+        $("#receivedAmount").value = (
+          num($("#receivedQty").value) * num(p.buy)
+        ).toFixed(2);
+    });
+    $("#inProduct")?.addEventListener("change", () => {
+      const p = db.products.find((x) => x.id == $("#inProduct").value);
+      if (p)
+        $("#receivedAmount").value = (
+          num($("#receivedQty")?.value) * num(p.buy)
+        ).toFixed(2);
+    });
+    $("#receive")?.addEventListener("click", () => {
+      const p = db.products.find((x) => x.id == $("#inProduct").value),
+        q = num($("#receivedQty").value),
+        challan = num($("#inQty").value),
+        paid = num($("#companyPaid")?.value),
+        receivedAmount = num($("#receivedAmount")?.value);
+      if (!p || (!q && !paid))
+        return alert("মাল গ্রহণের পরিমাণ অথবা কোম্পানিকে পরিশোধের টাকা দিন");
+      if (challan && q > challan)
+        return alert("মাল গ্রহণের পরিমাণ চালানের চেয়ে বেশি হতে পারে না");
+      if (q) {
+        p.generalStock = num(p.generalStock) + q;
+        db.receipts.push({
+          date: today(),
+          product: p.id,
+          challan,
+          received: q,
+        });
+      }
+      db.companyLedger = db.companyLedger || [];
+      db.companyLedger.push({
+        date: today(),
+        product: p.id,
+        receivedAmount,
+        paidAmount: paid,
+      });
+      save();
+      alert("মাল গ্রহণ ও কোম্পানির হিসাব সংরক্ষণ হয়েছে");
+      render();
+    });
+    $("#giveStock")?.addEventListener("click", () => {
+      const p = db.products.find((x) => x.id == $("#distProduct").value),
+        q = num($("#distQty").value),
+        id = $("#distDsr").value;
+      if (!p || !id || !q) return alert("DSR, পণ্য ও পরিমাণ দিন");
+      if (num(p.generalStock) < q)
+        return alert("General Stock-এ পর্যাপ্ত মাল নেই");
+      const date = today(),
+        key = entryKey(id, date);
+      let e = db.entries[key] || {
+        rows: {},
+        opening: {},
+        deposit: 0,
+        damageValue: 0,
+      };
+      e.rows = e.rows || {};
+      e.opening = e.opening || {};
+      if (e.opening[p.id] == null)
+        e.opening[p.id] = num(db.dsrStocks[id]?.[p.id]);
+      e.rows[p.id] = e.rows[p.id] || {};
+      e.rows[p.id].issue = num(e.rows[p.id].issue) + q;
+      db.entries[key] = e;
+      p.generalStock -= q;
+      db.dsrStocks[id] = db.dsrStocks[id] || {};
+      db.dsrStocks[id][p.id] = num(db.dsrStocks[id][p.id]) + q;
+      save();
+      alert("General Stock কমেছে এবং DSR Stock বেড়েছে");
+      render();
+    });
+    $$("[data-stocktab]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          stockTab = b.dataset.stocktab;
+          render();
+        }),
+    );
+    $("#stockDsr")?.addEventListener("change", (e) => {
+      window.stockDsr = e.target.value;
+      render();
+    });
+    $$("[data-setting]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          window.settingIndex = Number(b.dataset.setting);
+          render();
+        }),
+    );
+    $("#saveSetting")?.addEventListener("click", async () => {
+      const i = window.settingIndex ?? 0,
+        s = db.settings;
+      const val = (id) => $("#" + id)?.value;
+      switch (i) {
+        case 0:
+          db.appName = val("cfgName") || db.appName;
+          db.slogan = val("cfgSlogan") || "";
+          db.companyReceivable = num(val("cfgCompanyDue"));
+          break;
+        case 1:
+          db.target = num(val("cfgTarget"));
+          $$("[data-dt]").forEach((x) => {
+            if (db.dsrs[x.dataset.dt])
+              db.dsrs[x.dataset.dt].dailyTarget = num(x.value);
+          });
+          $$("[data-mt]").forEach((x) => {
+            if (db.dsrs[x.dataset.mt])
+              db.dsrs[x.dataset.mt].monthlyTarget = num(x.value);
+          });
+          s.currency = val("cfgCurrency") || "৳";
+          break;
+        case 2:
+          [
+            "view",
+            "edit",
+            "dsrView",
+            "dsrEdit",
+            "products",
+            "stock",
+            "expenses",
+            "reports",
+            "accounts",
+          ].forEach((k) => (db.permissions[k] = $("#perm_" + k).checked));
+          break;
+        case 3:
+          s.defaultProductActive = val("cfgProductActive") === "true";
+          break;
+        case 4:
+          db.companyReceivable = num(val("cfgCompanyDue2"));
+          $$("[data-od]").forEach((x) => {
+            if (db.dsrs[x.dataset.od])
+              db.dsrs[x.dataset.od].openingDue = num(x.value);
+          });
+          break;
+        case 5:
+          s.bannerEnabled = val("cfgBannerEnabled") === "true";
+          s.bannerSeconds = Math.max(1, num(val("cfgBannerSeconds")) || 5);
+          (s.banners || []).forEach((b, i) => {
+            b.text = $("#bt" + i)?.value || "";
+            const l = ($("#bl" + i)?.value || "").trim();
+            b.link = /^https?:\/\//.test(l) ? l : "";
+          });
+          break;
+        case 6:
+          s.reportCompany = val("cfgRepCompany") || "";
+          s.reportAddress = val("cfgRepAddr") || "";
+          s.reportPhone = val("cfgRepPhone") || "";
+          s.reportHeaderNote = val("cfgRepHead") || "";
+          s.reportFooterNote = val("cfgRepFoot") || "";
+          s.reportTitle = val("cfgReportTitle") || "Report";
+          s.reportSubtitle = val("cfgReportSubtitle") || "";
+          break;
+        case 7:
+          s.signatureName = val("cfgSignatureName") || "";
+          s.signatureRole = val("cfgSignatureRole") || "";
+          for (const [id, key] of [
+            ["cfgSignatureImage", "signatureImage"],
+            ["cfgReportLogo", "reportLogo"],
+          ]) {
+            const f = $("#" + id)?.files?.[0];
+            if (f) s[key] = await img2data(f, 700);
+          }
+          break;
+        case 8:
+          s.notifications = val("cfgNotifications") === "true";
+          s.agentName = (val("cfgAgentName") || "Shahin Assistant").trim();
+          s.aiNote = val("cfgAiNote") || "";
+          s.scannerApiUrl = val("cfgScanUrl") || "";
+          s.scannerApiKey = val("cfgScanKey") || "";
+          s.aiApiUrl =
+            val("cfgAiUrl") ||
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent";
+          s.aiApiKey = val("cfgAiKey") || "";
+          s.aiModel = val("cfgAiModel") || "gemini-flash-latest";
+          break;
+        case 10:
+          db.adminPin = MASTER_ADMIN_PIN;
+          db.setup = true;
+          if (val("newDealerPin")) {
+            const pin = val("newDealerPin"),
+              id = val("cfgDealerPinTarget");
+            if (!/^\d{6,12}$/.test(pin) || pin === MASTER_ADMIN_PIN)
+              return alert(
+                "Dealer PIN ৬–১২ সংখ্যার হতে হবে এবং Admin PIN থেকে আলাদা হতে হবে",
+              );
+            const target =
+              db.dealers[id] || (id === "dealer_legacy" ? db.dealer : null);
+            if (!target) return alert("Dealer Account নির্বাচন করুন");
+            if (
+              Object.entries(db.dealers).some(
+                ([other, d]) => other !== id && d.pin === pin,
+              )
+            )
+              return alert("এই PIN অন্য Dealer ব্যবহার করছেন");
+            target.pin = pin;
+          }
+          if (val("newDealerPin") && (!cloudToken || cloudRole !== "admin"))
+            return alert(
+              "অন্য ডিভাইসে নতুন Dealer PIN চালু করতে আগে Admin Cloud Login করুন।",
+            );
+          break;
+        case 11:
+          s.apiUrl = val("cfgCloudUrl") || "";
+          s.apiKey = val("cfgCloudKey") || "";
+          cloudSetConfig(s.apiUrl, s.apiKey);
+          break;
+        case 12:
+          s.advancedNote = val("cfgAdvanced") || "";
+          s.theme = val("cfgTheme") || "blue";
+          s.monitorUrls = val("cfgMon") || "";
+          break;
+      }
+      save();
+      if (i === 10 && cloudToken && cloudRole === "admin") {
+        try {
+          await cloudPushNow();
+        } catch (e) {
+          alert(
+            "Settings লোকালি সংরক্ষিত, কিন্তু Cloud Sync হয়নি: " + e.message,
+          );
+        }
+      }
+      alert("Settings সংরক্ষণ হয়েছে");
+      render();
+    });
+    bindExtra2();
+    bindExtra();
+    $("#cloudInitBtn")?.addEventListener("click", async () => {
+      try {
+        if (!cloudCfg.url || !cloudCfg.key)
+          throw Error(
+            "আগে URL ও Publishable/anon key লিখে Settings সংরক্ষণ করুন",
+          );
+        if (
+          !confirm(
+            "প্রথম Cloud Initialize বর্তমান ডিভাইসের সব ডেটা Cloud-এ আপলোড করবে। Cloud-এ আগে ডেটা থাকলে সেটি প্রতিস্থাপিত হতে পারে। JSON Backup নেওয়া আছে?",
+          )
+        )
+          return;
+        $("#cloudStatus").textContent = "Cloud initialize হচ্ছে…";
+        const d = await cloudBootstrap();
+        $("#cloudStatus").textContent =
+          "Cloud চালু হয়েছে · revision " + (d.revision || 1);
+        alert("Cloud চালু হয়েছে। এখন অন্য ডিভাইসে একই PIN দিয়ে প্রবেশ করুন।");
+      } catch (e) {
+        $("#cloudStatus").textContent = "Cloud error: " + e.message;
+        alert("Cloud চালু হয়নি: " + e.message);
+      }
+    });
+    $("#cloudUploadNow")?.addEventListener("click", async () => {
+      try {
+        await cloudPushNow();
+        alert("এই ডিভাইসের ডেটা Cloud-এ আপলোড হয়েছে।");
+      } catch (e) {
+        alert("আপলোড হয়নি: " + e.message);
+      }
+    });
+    $("#cloudDownloadNow")?.addEventListener("click", async () => {
+      try {
+        await cloudPullNow();
+        alert("Cloud থেকে সর্বশেষ ডেটা আনা হয়েছে।");
+      } catch (e) {
+        alert("ডেটা আনা যায়নি: " + e.message);
+      }
+    });
+    $("#migrateLocalToCloudBtn")?.addEventListener("click", async () => {
+      try {
+        await migrateLocalAdminDataToCloud();
+      } catch (e) {
+        alert("Local Data Migration হয়নি: " + e.message);
+      }
+    });
+    $("#backupBtn")?.addEventListener("click", backup);
+    $("#restoreFile")?.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (
+          !data ||
+          !Array.isArray(data.products) ||
+          !data.entries ||
+          typeof data.entries !== "object" ||
+          !data.dsrs ||
+          typeof data.dsrs !== "object"
+        )
+          throw Error();
+        db = { ...fresh(), ...data, adminPin: MASTER_ADMIN_PIN, setup: true };
+        db.settings = { ...fresh().settings, ...(data.settings || {}) };
+        db.permissions = {
+          ...fresh().permissions,
+          ...(data.permissions || {}),
+        };
+        db.dsrs = Array.isArray(db.dsrs)
+          ? Object.fromEntries(
+              db.dsrs.map((d, i) => [d.id || "legacy_dsr_" + i, d]),
+            )
+          : db.dsrs;
+        db.dealers = db.dealers || {};
+        db.dsrStocks = db.dsrStocks || {};
+        db.expenses = Array.isArray(db.expenses) ? db.expenses : [];
+        db.banners = db.banners || [];
+        save();
+        alert("ব্যাকআপ পুনরুদ্ধার হয়েছে");
+        render();
+      } catch {
+        alert("সঠিক SHAHIN APP JSON ব্যাকআপ নয়");
+      }
+    });
+    $("#runReport")?.addEventListener("click", () => {
+      window.rawRT = $("#reportType").value;
+      reportType = window.rawRT.startsWith("custom:")
+        ? (db.settings.customReports || []).find(
+            (c) => "custom:" + c.id === window.rawRT,
+          )?.base || "dsr"
+        : window.rawRT;
+      reportFrom = $("#reportFrom").value;
+      reportTo = $("#reportTo").value;
+      if (!reportFrom || !reportTo || reportFrom > reportTo)
+        return alert("সঠিক শুরুর ও শেষ তারিখ নির্বাচন করুন");
+      $("#reportResult").innerHTML = reportResult();
+    });
+    $("#printReport")?.addEventListener("click", () => window.print());
+    $("#pngReport")?.addEventListener("click", exportReportPng);
+    $("#whatsappReport")?.addEventListener("click", shareReportWhatsApp);
+    const chatSend = async () => {
+      const input = $("#ask"),
+        box = $("#chatMessages");
+      if (!input || !box) return;
+      const question = input.value.trim();
+      if (!question) return;
+      const user = document.createElement("div");
+      user.className = "chat-msg user";
+      user.textContent = question;
+      box.appendChild(user);
+      input.value = "";
+      const typing = document.createElement("div");
+      typing.className = "chat-msg bot typing";
+      typing.textContent = "উত্তর তৈরি হচ্ছে…";
+      box.appendChild(typing);
+      box.scrollTop = box.scrollHeight;
+      let answer = "";
+      try {
+        answer = (await aiAsk(question)) || "";
+      } catch {}
+      const q = question.toLowerCase(),
+        st = allStats(),
+        agent = esc(db.settings.agentName || "Shahin Assistant"),
+        company = db.companyLedger || [],
+        got = company.reduce((a, x) => a + num(x.receivedAmount), 0),
+        paid = company.reduce((a, x) => a + num(x.paidAmount), 0),
+        bal = got - paid;
+      if (answer) {
+      } else if (
+        q.includes("কোম্পানি") ||
+        q.includes("মাল গ্রহণ") ||
+        q.includes("পরিশোধ")
+      )
+        answer = `মাল গ্রহণের মোট মূল্য ${money(got)}। কোম্পানিকে পরিশোধ ${money(paid)}। ${bal >= 0 ? "কোম্পানি পাবে" : "আপনি পাবেন"} ${money(Math.abs(bal))}।`;
+      else if (q.includes("বকেয়া"))
+        answer = `বর্তমান মোট বকেয়া ${money(st.due)}।`;
+      else if (q.includes("বিক্রি"))
+        answer = `সংরক্ষিত মোট বিক্রয় ${money(st.sales)}।`;
+      else if (q.includes("স্টক"))
+        answer = `General Stock-এর মোট মূল্য ${money(st.stock)}। DSR Stock-এর আলাদা হিসাব রিপোর্ট পেজে পাওয়া যাবে।`;
+      else if (q.includes("জমা")) answer = `মোট নগদ জমা ${money(st.deposit)}।`;
+      else if (q.includes("লাভ"))
+        answer = `সংরক্ষিত মোট লাভ ${money(st.profit)}।`;
+      else
+        answer = `আমি বিক্রয় ${money(st.sales)}, নগদ জমা ${money(st.deposit)}, মোট বকেয়া ${money(st.due)} এবং General Stock-এর মূল্য ${money(st.stock)} দেখতে পাচ্ছি। কোন হিসাবটি জানতে চান?`;
+      typing.remove();
+      const reply = document.createElement("div");
+      reply.className = "chat-msg bot";
+      const name = document.createElement("b");
+      name.textContent = agent;
+      const para = document.createElement("p");
+      para.textContent = answer;
+      reply.append(name, para);
+      box.appendChild(reply);
+      box.scrollTop = box.scrollHeight;
+    };
+    $("#chatForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      chatSend();
+    });
+  }
+  function productForm(p) {
+    const edit = !!p,
+      form = `<div class="modal-card"><h3>${edit ? "পণ্য সম্পাদনা" : "নতুন পণ্য যোগ"}</h3><label>পণ্যের নাম</label><input id="mProdName" value="${esc(p?.name || "")}"><label>একক</label><select id="mProdUnit">${UNITS.map((u) => `<option ${p?.unit === u ? "selected" : ""}>${u}</option>`).join("")}</select><label>ক্রয়মূল্য</label><input id="mProdBuy" type="number" min="0" value="${num(p?.buy)}"><label>বিক্রয়মূল্য</label><input id="mProdSell" type="number" min="0" value="${num(p?.sell)}"><div class="toolbar"><button class="btn primary" id="saveProduct">সংরক্ষণ</button><button class="btn" id="closeModal">বাতিল</button></div></div>`;
+    $("#modalRoot").innerHTML = `<div class="modal-backdrop">${form}</div>`;
+    $("#closeModal").onclick = () => ($("#modalRoot").innerHTML = "");
+    $("#saveProduct").onclick = () => {
+      const name = $("#mProdName").value.trim();
+      if (!name) return alert("পণ্যের নাম দিন");
+      const data = {
+        name,
+        unit: $("#mProdUnit").value,
+        buy: num($("#mProdBuy").value),
+        sell: num($("#mProdSell").value),
+        active: db.settings.defaultProductActive !== false,
+      };
+      if (edit) Object.assign(p, data);
+      else db.products.push({ id: Date.now(), ...data, generalStock: 0 });
+      save();
+      $("#modalRoot").innerHTML = "";
+      render();
+    };
+  }
+  function fileData(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+  function backup() {
+    const blob = new Blob([JSON.stringify(db, null, 2)], {
+        type: "application/json",
+      }),
+      a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "shahin-app-backup-" + today() + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  saveMigrationSnapshot();
+  current = getAuth();
+  if (current) {
+    if (cloudToken) cloudRole = current.role || "";
+    showApp();
+    if (cloudToken) cloudStartPolling();
+  } else {
+    $("#login").classList.remove("hidden");
+    loginMode();
+  }
+  if ("serviceWorker" in navigator)
+    window.addEventListener("load", () =>
+      navigator.serviceWorker.register("./sw.js").catch(() => {}),
+    );
 })();
