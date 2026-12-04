@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0756d9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>SHAHIN APP</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="login-screen">
+  <div class="login-card"><div class="brand-mark"><img src="./icons/icon-192.png" alt="SHAHIN APP logo"></div><h1>SHAHIN APP</h1><p>Smart Business Solution</p>
+  <div id="setupNote" class="notice hidden"></div>
+  <div id="loginBox"><label>PIN নম্বর</label><input id="loginPin" type="password" inputmode="numeric" maxlength="12" placeholder="আপনার PIN লিখুন" autocomplete="off">
+  <button class="primary wide" id="loginBtn" type="button">প্রবেশ করুন</button></div>
+  <div id="setupBox" class="hidden"><h3>প্রথমবার: Admin PIN তৈরি করুন</h3><label>নতুন PIN (৬–১২ সংখ্যা)</label><input id="newPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><label>PIN আবার লিখুন</label><input id="newPin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><button class="primary wide" id="setupBtn" type="button">PIN তৈরি করে প্রবেশ করুন</button></div>
+  <div id="loginMsg" class="msg"></div></div>
+</div>
+<div id="app" class="hidden">
+<header class="topbar"><button class="iconbtn" id="menuBtn">☰</button><div class="brand"><b id="appName">SHAHIN APP</b><small id="appSlogan">Smart Business Solution</small></div><button class="target-pill" id="targetOpen">↗ <span id="targetPercent">0%</span><small>লক্ষ্য</small></button><button class="iconbtn header-support" id="supportBtn" aria-label="সাপোর্ট">🎧</button><button class="iconbtn" id="scanBtn" aria-label="স্ক্যানার">⌖</button></header>
+<main id="view"></main>
+<nav class="bottom-nav">
+<button data-page="dashboard"><span>⌂</span>হোম</button><button data-page="expenses"><span>▣</span>খরচ</button><button data-page="dsr" class="nav-dsr"><span>♟</span>DSR</button><button data-page="settings"><span>⚙</span>সেটিংস</button><button data-page="more"><span>•••</span>অন্যান্য</button>
+</nav>
+</div>
+<div id="modalRoot"></div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="app.js"></script>
+</body></html>
