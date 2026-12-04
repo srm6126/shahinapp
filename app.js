@@ -826,31 +826,10 @@
   $("#loginPin").addEventListener("keydown", (e) => {
     if (e.key === "Enter") login();
   });
-  function loginModeLegacy() {
-    $("#setupBox").classList.add("hidden");
-    $("#loginBox").classList.remove("hidden");
-    $("#setupNote").classList.add("hidden");
+  function loginMode() {
+    const box = $("#loginBox");
+    if (box) box.classList.remove("hidden");
   }
-  $("#setupBtn").onclick = () => {
-    const p = $("#newPin").value.trim(),
-      q = $("#newPin2").value.trim(),
-      m = $("#loginMsg");
-    if (!/^\d{6,12}$/.test(p)) {
-      m.textContent = "PIN ৬ থেকে ১২টি সংখ্যা হতে হবে।";
-      return;
-    }
-    if (p !== q) {
-      m.textContent = "দুই PIN মিলছে না।";
-      return;
-    }
-    db.adminPin = p;
-    db.setup = true;
-    audit("Admin PIN তৈরি");
-    save();
-    m.textContent = "";
-    saveAuth({ role: "admin" });
-    showApp();
-  };
   loginMode();
   history.replaceState({ shahin: true, page: "dashboard" }, "", "#home");
   history.pushState(
@@ -3548,6 +3527,531 @@
 
   wireLogin();
   startIdleWatch();
+  /* ================= V9 PART B ================= */
+  async function v9ReadFile(f, max) {
+    if (!f) return "";
+    if (String(f.type || "").startsWith("image/")) {
+      try { return await img2data(f, max || 1000); } catch (e) {}
+    }
+    try { return await fileData(f); } catch (e) { return ""; }
+  }
+
+  function v9RowLink(label, go, hint) {
+    return '<button class="v9-link-row" data-go="' + go + '"><span><b>' + esc(label) + '</b>' + (hint ? '<small>' + esc(hint) + '</small>' : "") + '</span><em>›</em></button>';
+  }
+
+  function v9Branding() {
+    const b = db.branding || {};
+    const logo = b.logo || "./icons/icon-192.png";
+    return (
+      '<h3>অ্যাপ ব্র্যান্ডিং</h3>' +
+      '<div class="v9-preview"><img id="brandPreview" src="' + esc(logo) + '" alt="logo preview"></div>' +
+      '<label>অ্যাপ Logo</label><input type="file" accept="image/*" data-v9file="logo">' +
+      '<label>Login Page Logo</label><input type="file" accept="image/*" data-v9file="loginLogo">' +
+      '<label>Dashboard Logo</label><input type="file" accept="image/*" data-v9file="dashLogo">' +
+      '<label>Loading Screen Logo</label><input type="file" accept="image/*" data-v9file="loadingLogo">' +
+      '<label>অ্যাপের নাম</label><input id="brandName" value="' + esc(db.appName) + '">' +
+      '<label>ট্যাগলাইন</label><input id="brandTagline" value="' + esc(db.slogan) + '">' +
+      '<label>Primary Color</label><input type="color" id="brandPrimary" value="' + esc(b.primary || "#0756d9") + '">' +
+      '<label>Secondary Color</label><input type="color" id="brandSecondary" value="' + esc(b.secondary || "#0b3fa8") + '">' +
+      '<label>Background Color</label><input type="color" id="brandBg" value="' + esc(b.bg || "#f4f7ff") + '">' +
+      '<button class="btn primary wide" data-v9="brand-save">সংরক্ষণ করুন</button>' +
+      '<button class="btn wide" data-v9="brand-reset">রিসেট করুন</button>' +
+      '<p class="muted">Logo বা নাম বদলালে Login, Dashboard ও Loading স্ক্রিনে একসাথে আপডেট হবে এবং Cloud Sync-এ যাবে।</p>'
+    );
+  }
+
+  function v9Banners() {
+    const list = (db.banners || []).slice().sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    return (
+      '<h3>বিজ্ঞাপন ব্যানার</h3>' +
+      '<label>নতুন ব্যানার ছবি</label><input type="file" accept="image/*" data-v9file="bannerNew">' +
+      '<label>ব্যানার লেখা (ছবি না দিলে দেখাবে)</label><input id="bannerText" value="' + esc(db.settings.bannerText || "") + '">' +
+      '<button class="btn success wide" data-v9="banner-add">+ নতুন ব্যানার যোগ করুন</button>' +
+      (list.length
+        ? list
+            .map(
+              (b, i) =>
+                '<div class="v9-row banner-row"><img src="' + esc(b.image || "./icons/icon-192.png") + '" alt=""><div class="grow"><b>' + esc(b.title || b.text || "ব্যানার " + (i + 1)) + '</b><input class="banner-link" data-bid="' + esc(b.id) + '" value="' + esc(b.link || "") + '" placeholder="লিংক (ঐচ্ছিক)"></div><div class="v9-user-actions"><button class="btn small" data-v9="banner-up" data-id="' + esc(b.id) + '">↑</button><button class="btn small" data-v9="banner-down" data-id="' + esc(b.id) + '">↓</button><button class="btn small" data-v9="banner-toggle" data-id="' + esc(b.id) + '">' + (b.active === false ? "চালু" : "বন্ধ") + '</button><button class="btn small danger" data-v9="banner-del" data-id="' + esc(b.id) + '">মুছুন</button></div></div>',
+            )
+            .join("")
+        : '<p class="muted">এখনো কোনো ব্যানার নেই।</p>') +
+      '<button class="btn wide" data-v9="banner-save">লিংক ও ক্রম সংরক্ষণ</button>' +
+      '<p class="muted">একাধিক ব্যানার রাখা যাবে; ক্রম ও Active/Inactive নিয়ন্ত্রণ করা যাবে।</p>'
+    );
+  }
+
+  function v9ReportBrand() {
+    const s = db.settings;
+    return (
+      '<h3>রিপোর্ট ব্র্যান্ডিং</h3>' +
+      '<div class="v9-preview small"><img src="' + esc(s.reportLogo || "./icons/icon-192.png") + '" alt="report logo"></div>' +
+      '<label>Report Header Logo (App Logo থেকে আলাদা)</label><input type="file" accept="image/*" data-v9file="reportLogo">' +
+      '<label>ব্যবসার নাম</label><input id="rbCompany" value="' + esc(s.reportCompany || "") + '">' +
+      '<label>রিপোর্ট শিরোনাম</label><input id="rbTitle" value="' + esc(s.reportTitle || "DSR Statement") + '">' +
+      '<label>Header নোট</label><input id="rbHead" value="' + esc(s.reportHeaderNote || "") + '">' +
+      '<label>Footer লেখা</label><input id="rbFooter" value="' + esc(s.reportFooterNote || "") + '">' +
+      '<label>স্বাক্ষরকারীর নাম</label><input id="rbSignName" value="' + esc(s.signatureName || "") + '">' +
+      '<label>স্বাক্ষরকারীর পদ</label><input id="rbSignRole" value="' + esc(s.signatureRole || "") + '">' +
+      '<label>স্বাক্ষর ছবি</label><input type="file" accept="image/*" data-v9file="signature">' +
+      '<button class="btn primary wide" data-v9="report-save">সংরক্ষণ করুন</button>' +
+      '<p class="muted">এই Logo শুধু রিপোর্টের Print/PDF-এ ব্যবহার হবে।</p>'
+    );
+  }
+
+  function v9PermMatrix() {
+    const keys = [
+      ["view", "হিসাব দেখা"], ["edit", "হিসাব সম্পাদনা"], ["dsrView", "DSR Statement দেখা"], ["dsrEdit", "DSR Statement সম্পাদনা"],
+      ["products", "পণ্য"], ["stock", "স্টক"], ["expenses", "খরচ"], ["reports", "রিপোর্ট"],
+      ["accounts", "অ্যাকাউন্ট"], ["notebook", "খাতা"], ["intake", "মাল গ্রহণ"], ["distribution", "DSR-কে মাল"],
+    ];
+    const roles = [["dealer", "Dealer"], ["manager", "Manager"], ["dsr", "DSR"]];
+    return (
+      '<h3>রোল ও অনুমতি</h3><p class="muted">Admin সবসময় সম্পূর্ণ নিয়ন্ত্রণ পাবে। নিচে প্রতিটি রোলের Page/Button অনুমতি চালু বা বন্ধ করুন।</p>' +
+      '<div class="perm-table"><table><thead><tr><th>অনুমতি</th>' + roles.map((r) => '<th>' + r[1] + '</th>').join("") + '</tr></thead><tbody>' +
+      keys.map((k) => '<tr><td>' + k[1] + '</td>' + roles.map((r) => '<td><input type="checkbox" id="rp_' + r[0] + '_' + k[0] + '"' + (((db.rolePerms || {})[r[0]] || {})[k[0]] !== false ? " checked" : "") + '></td>').join("") + '</tr>').join("") +
+      '</tbody></table></div>' +
+      '<button class="btn primary wide" data-v9="perm-save">অনুমতি সংরক্ষণ</button>' +
+      v9RowLink("অ্যাকাউন্ট ও অনুমোদন", "users", "নতুন Manager/DSR ও Dealer অনুমোদন")
+    );
+  }
+
+  function v9Security() {
+    const sec = db.session || {};
+    const hist = (db.loginHistory || []).slice(0, 12);
+    const wrong = (db.wrongPins || []).slice(0, 12);
+    const fmt = (t) => (t ? new Date(t).toLocaleString("bn-BD") : "");
+    return (
+      '<h3>নিরাপত্তা ও সেশন</h3>' +
+      '<label>Admin মোবাইল নম্বর</label><input id="secMobile" inputmode="numeric" value="' + esc(db.adminMobile || "") + '">' +
+      '<label>নিষ্ক্রিয়তায় অটো লগআউট (মিনিট, ০ = বন্ধ)</label><input type="number" min="0" id="secIdle" value="' + num(sec.idleMinutes) + '">' +
+      '<button class="btn primary wide" data-v9="sec-save">সেশন সেটিংস সংরক্ষণ</button>' +
+      '<h4>PIN পরিবর্তন</h4>' +
+      '<label>পুরোনো PIN</label><input type="password" id="pinOld" inputmode="numeric">' +
+      '<label>নতুন PIN</label><input type="password" id="pinNew" inputmode="numeric">' +
+      '<label>নতুন PIN আবার</label><input type="password" id="pinNew2" inputmode="numeric">' +
+      '<button class="btn wide" data-v9="pin-change">PIN পরিবর্তন করুন</button>' +
+      '<h4>Login History</h4>' +
+      (hist.length ? hist.map((h) => '<div class="v9-log-row"><span>' + esc(fmt(h.at)) + '</span><b>' + esc(h.name || "-") + '</b><span>' + esc(h.role || "") + '</span><em class="' + (h.ok ? "pos" : "neg") + '">' + (h.ok ? "সফল" : "ব্যর্থ") + '</em></div>').join("") : '<p class="muted">কোনো ইতিহাস নেই।</p>') +
+      '<h4>ভুল PIN চেষ্টা</h4>' +
+      (wrong.length ? wrong.map((h) => '<div class="v9-log-row"><span>' + esc(fmt(h.at)) + '</span><b>' + esc(h.mobile || "-") + '</b><em class="neg">ব্যর্থ</em></div>').join("") : '<p class="muted">কোনো ব্যর্থ চেষ্টা নেই।</p>') +
+      '<div class="toolbar"><button class="btn" data-v9="hist-clear">ইতিহাস মুছুন</button><button class="btn danger" data-v9="logout-now">এখনই লগআউট</button></div>'
+    );
+  }
+
+  function v9QuickManager() {
+    const list = db.quickActions || [];
+    const opts = V9_PAGES.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join("");
+    return (
+      '<h3>Quick Action Button</h3><p class="muted">নাম, আইকন, পেজ, ক্রম ও রোল অনুযায়ী দৃশ্যমানতা নিয়ন্ত্রণ করুন।</p>' +
+      list.map((a, i) =>
+        '<div class="v9-row qa-row" data-qaid="' + esc(a.id) + '"><input class="qa-icon" value="' + esc(a.icon || "•") + '" maxlength="3"><input class="qa-label" value="' + esc(a.label) + '"><select class="qa-go">' + opts.replace('value="' + esc(a.go) + '"', 'value="' + esc(a.go) + '" selected') + '</select>' +
+        '<div class="qa-roles">' + [["dealer", "D"], ["manager", "M"], ["dsr", "R"]].map(([r, s]) => '<label title="' + r + '"><input type="checkbox" class="qa-role" value="' + r + '"' + (!Array.isArray(a.roles) || !a.roles.length || a.roles.includes(r) ? " checked" : "") + '>' + s + '</label>').join("") + '</div>' +
+        '<label class="qa-act"><input type="checkbox" class="qa-active"' + (a.active !== false ? " checked" : "") + '>সক্রিয়</label>' +
+        '<div class="v9-user-actions"><button class="btn small" data-v9="qa-up" data-id="' + esc(a.id) + '">↑</button><button class="btn small" data-v9="qa-down" data-id="' + esc(a.id) + '">↓</button><button class="btn small danger" data-v9="qa-del" data-id="' + esc(a.id) + '">✕</button></div></div>',
+      ).join("") +
+      '<div class="v9-row"><input id="qaNewIcon" maxlength="3" placeholder="★"><input id="qaNewLabel" placeholder="নতুন বাটনের নাম"><select id="qaNewGo">' + opts + '</select><button class="btn success small" data-v9="qa-add">+ যোগ</button></div>' +
+      '<button class="btn primary wide" data-v9="qa-save">সব পরিবর্তন সংরক্ষণ</button>'
+    );
+  }
+
+  function v9CardManager() {
+    const list = db.summaryCards || [];
+    const metrics = [["monthSales", "মাসিক বিক্রয়"], ["monthDeposit", "নগদ জমা"], ["monthDue", "মোট বকেয়া"], ["stockValue", "স্টক মূল্য"], ["company", "কোম্পানির পাওনা"], ["profit", "মোট লাভ"], ["totalSales", "সর্বমোট বিক্রয়"], ["totalDeposit", "সর্বমোট জমা"], ["totalDue", "সর্বমোট বকেয়া"]];
+    return (
+      '<h3>Dashboard Summary Card</h3><p class="muted">কার্ড দেখান/লুকান, নাম ও ক্রম বদলান। হিসাবের সূত্র অপরিবর্তিত থাকবে।</p>' +
+      list.map((c) =>
+        '<div class="v9-row card-row" data-cid="' + esc(c.id) + '"><input class="card-icon" value="' + esc(c.icon || "•") + '" maxlength="3"><input class="card-label" value="' + esc(c.label) + '"><select class="card-metric">' + metrics.map(([v, l]) => '<option value="' + v + '"' + (c.metric === v ? " selected" : "") + '>' + l + '</option>').join("") + '</select><label class="qa-act"><input type="checkbox" class="card-active"' + (c.active !== false ? " checked" : "") + '>সক্রিয়</label><div class="v9-user-actions"><button class="btn small" data-v9="card-up" data-id="' + esc(c.id) + '">↑</button><button class="btn small" data-v9="card-down" data-id="' + esc(c.id) + '">↓</button><button class="btn small danger" data-v9="card-del" data-id="' + esc(c.id) + '">✕</button></div></div>',
+      ).join("") +
+      '<div class="v9-row"><input id="cardNewIcon" maxlength="3" placeholder="৳"><input id="cardNewLabel" placeholder="কার্ডের নাম"><select id="cardNewMetric">' + metrics.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join("") + '</select><button class="btn success small" data-v9="card-add">+ যোগ</button></div>' +
+      '<button class="btn primary wide" data-v9="card-save">সব পরিবর্তন সংরক্ষণ</button>'
+    );
+  }
+
+  function v9NotebookSettings() {
+    return (
+      '<h3>খাতা সেটিংস</h3><p class="muted">একাধিক ব্যক্তিগত খাতা তৈরি করা যাবে। নাম বদলান, চালু/বন্ধ করুন।</p>' +
+      (db.notebooks || []).map((n) =>
+        '<div class="v9-row" data-nbid="' + esc(n.id) + '"><input class="nb-name" value="' + esc(n.name) + '"><label class="qa-act"><input type="checkbox" class="nb-active"' + (n.active !== false ? " checked" : "") + '>সক্রিয়</label><span class="pill">' + ((n.notes || []).length) + ' নোট</span><button class="btn small danger" data-v9="nbcfg-del" data-id="' + esc(n.id) + '">✕</button></div>',
+      ).join("") +
+      '<div class="v9-row"><input id="nbNewName" placeholder="নতুন খাতার নাম"><button class="btn success small" data-v9="nbcfg-add">+ যোগ</button></div>' +
+      '<button class="btn primary wide" data-v9="nbcfg-save">সংরক্ষণ</button>' +
+      v9RowLink("খাতা খুলুন", "notebook")
+    );
+  }
+
+  function v9Advanced() {
+    return (
+      v9RowLink("Quick Action Button ব্যবস্থাপনা", "settings", "নিচের সেকশনে নিয়ন্ত্রণ করুন") +
+      '<h3>অ্যাডভান্সড কন্ট্রোল</h3>' +
+      v9QuickManager() +
+      '<hr class="v9-hr">' +
+      v9CardManager() +
+      '<hr class="v9-hr">' +
+      v9NotebookSettings() +
+      '<hr class="v9-hr">' +
+      '<h3>ওপেনিং ব্যালেন্স</h3><p class="muted">পূর্বের স্টক ও বকেয়া একবার বসান।</p>' +
+      v9RowLink("Opening Balance ও Stock Entry", "opening") +
+      v9RowLink("অ্যাকাউন্ট ও অনুমোদন", "users")
+    );
+  }
+
+  function settingDetail(i) {
+    const legacy = [1, 3, 4, 6, 8, 9, 11];
+    if (i === 0) return v9Branding();
+    if (i === 2) return v9PermMatrix();
+    if (i === 5) return v9Banners();
+    if (i === 7) return v9ReportBrand();
+    if (i === 10) return v9Security();
+    if (i === 12) return v9Advanced();
+    if (legacy.includes(i)) return settingDetailLegacy(i) + '<button class="btn primary wide" id="saveSetting">সংরক্ষণ করুন</button>';
+    return settingDetailLegacy(i) + '<button class="btn primary wide" id="saveSetting">সংরক্ষণ করুন</button>';
+  }
+
+  function v9Knowledge() {
+    return "SHAHIN APP হলো ডিলার ব্যবসার হিসাব অ্যাপ: DSR হিসাব, পণ্য, স্টক (Company/DSR/General), মাল গ্রহণ, DSR-কে মাল প্রদান, বিক্রয়, ড্যামেজ, ফেরত, নগদ জমা, বকেয়া, খরচ, লাভ, রিপোর্ট (PDF/PNG), মাসিক টার্গেট, ব্যক্তিগত খাতা, Settings থেকে ব্র্যান্ডিং/ব্যানার/বাটন/কার্ড/অনুমতি নিয়ন্ত্রণ।";
+  }
+
+  function v9LocalAnswer(question) {
+    const q = String(question || "").toLowerCase();
+    const has = (...w) => w.some((x) => q.includes(x));
+    const st = allStats();
+    const m = monthStats();
+    const isDsr = current && current.role === "dsr" && current.dsrId;
+    const d = isDsr ? dsrStats(current.dsrId) : null;
+    const dueLines = Object.entries(db.dsrs || {})
+      .filter(([, x]) => x.active !== false)
+      .map(([id, x]) => x.name + ": " + money(previousDue(id, today())))
+      .join(" · ");
+    if (!q.trim()) return "প্রশ্নটি লিখুন — যেমন: মোট বকেয়া কত? স্টক মূল্য কত? রিপোর্ট কিভাবে নেব?";
+    if (has("ড্যামেজ", "damage", "ফেরত", "return"))
+      return "ড্যামেজ মূল্য = ড্যামেজ পরিমাণ × বিক্রয়মূল্য। DSR Statement-এ ড্যামেজ বাদে বিক্রয় দেখানো হয়; ড্যামেজ একবারই হিসাবে ধরা হয়। ফেরত স্টক ফেরত হিসাবে যোগ হয়।";
+    if (has("কোম্পানি", "চালান", "মাল গ্রহণ", "পরিশোধ")) {
+      const got = (db.companyLedger || []).reduce((a, x) => a + num(x.receivedAmount), 0);
+      const paid = (db.companyLedger || []).reduce((a, x) => a + num(x.paidAmount), 0);
+      const bal = got - paid;
+      return "মাল গ্রহণের মোট মূল্য " + money(got) + "। কোম্পানিকে পরিশোধ " + money(paid) + "। " + (bal >= 0 ? "কোম্পানি পাবে " : "আপনি পাবেন ") + money(Math.abs(bal)) + "।";
+    }
+    if (has("বকেয়া", "due", "বাকি")) {
+      if (d) return "আপনার বর্তমান বকেয়া " + money(d.due) + "।";
+      return "বর্তমান মোট বকেয়া " + money(st.due) + "।" + (dueLines ? " DSR অনুযায়ী: " + dueLines + "।" : "");
+    }
+    if (has("স্টক", "stock", "মজুত")) {
+      if (d) return "আপনার DSR স্টকের মূল্য " + money(d.stockValue) + "।";
+      const company = Object.entries(db.companyStock || {}).reduce((s, [pid, qty]) => { const p = (db.products || []).find((x) => String(x.id) === String(pid)); return s + num(qty) * num(p && p.buy); }, 0);
+      return "General Stock-এর মূল্য " + money(st.stock) + "। Company Central Stock-এর মূল্য " + money(company) + "। DSR স্টক আলাদা হিসাবে Stock পেজে দেখা যাবে।";
+    }
+    if (has("আজকের বিক্র", "আজ বিক্র", "today")) {
+      const t = today();
+      const es = Object.entries(db.entries || {}).filter(([, e]) => e.date === t).map(([, e]) => e);
+      const total = es.reduce((s, e) => s + num(e.totalSales), 0);
+      return "আজকের মোট বিক্রয় " + money(total) + " (" + es.length + " টি এন্ট্রি)।";
+    }
+    if (has("বিক্রয়", "বিক্রি", "sales", "বেচা")) return "এই মাসের বিক্রয় " + money(m.sales) + "। সর্বমোট সংরক্ষিত বিক্রয় " + money(st.sales) + "।";
+    if (has("জমা", "deposit", "ক্যাশ")) return "এই মাসের নগদ জমা " + money(m.deposit) + "। সর্বমোট জমা " + money(st.deposit) + "।";
+    if (has("খরচ", "expense")) return "মোট খরচ " + money((db.expenses || []).reduce((s, e) => s + num(e.amount), 0)) + "।";
+    if (has("লাভ", "profit")) return "সংরক্ষিত মোট লাভ " + money(st.profit) + "।";
+    if (has("টার্গেট", "target", "লক্ষ্য")) return "মাসিক টার্গেট " + money(db.target) + "। অর্জন " + money(m.sales) + "। বাকি " + money(Math.max(0, num(db.target) - num(m.sales))) + "।";
+    if (has("রিপোর্ট", "report", "প্রিন্ট", "pdf", "png")) return "রিপোর্ট পেজে তারিখ/ধরন বেছে নিয়ে রিপোর্ট তৈরি করুন, তারপর Print, PDF বা PNG বাটন ব্যবহার করুন। Settings → প্রতিবেদন নকশা থেকে রিপোর্টের Logo ও স্বাক্ষর বদলানো যায়।";
+    if (has("খাতা", "notebook", "নোট")) return "Dashboard-এ টার্গেট কার্ডের পাশের 📒 আইকন থেকে ব্যক্তিগত খাতা খুলুন। সেখানে তারিখ, শিরোনাম, বিবরণ ও ছবি/ডকুমেন্ট/PDF সংরক্ষণ করা যায়। এই খাতা ব্যবসার Stock/Sales/Due হিসাবে মেশে না।";
+    if (has("লোগো", "logo", "ব্র্যান্ড", "থিম", "রং", "নাম বদল")) return "Settings → অ্যাপ ব্র্যান্ডিং থেকে Logo, App Name, Tagline ও রং বদলান। সংরক্ষণ করলে Login, Dashboard, Loading স্ক্রিনে সাথে সাথে বদলাবে এবং Cloud Sync-এ যাবে।";
+    if (has("লগইন", "login", "pin", "পিন", "পাসওয়ার্ড")) return "লগইনে মোবাইল নম্বর ও PIN দুটোই লাগবে। PIN ভুল হলে Login পেজে ফিরে Error দেখাবে। Admin Settings → নিরাপত্তা থেকে PIN বদলাতে পারবেন; নতুন Dealer আবেদন করলে Admin অনুমোদন করতে হবে।";
+    if (has("সেটিংস", "setting", "বাটন", "কার্ড", "ব্যানার")) return "Settings-এ ব্র্যান্ডিং, বিজ্ঞাপন ব্যানার, রিপোর্ট ব্র্যান্ডিং, Quick Action বাটন, Summary Card, খাতা, Opening Balance, রোল-অনুমতি ও নিরাপত্তা নিয়ন্ত্রণ করা যায়।";
+    if (has("ওপেনিং", "opening", "পুরোনো হিসাব", "প্রারম্ভিক")) return "Settings → উন্নত নিয়ন্ত্রণ → Opening Balance থেকে পূর্বের স্টক ও বকেয়া একবার বসান। প্রয়োগের পর সেটি Opening হিসাবে আলাদা থাকবে এবং নতুন লেনদেন আলাদা হিসাবে যোগ হবে।";
+    if (has("কিভাবে", "কীভাবে", "how", "ব্যবহার")) return "সংক্ষেপে: ১) Settings-এ ব্যবসার তথ্য ও টার্গেট দিন। ২) পণ্যের ক্রয়/বিক্রয় রেট দিন। ৩) মাল গ্রহণ করুন। ৪) DSR-কে মাল দিন। ৫) DSR হিসাব পেজে বিক্রয়/জমা/বকেয়া লিখুন। ৬) রিপোর্ট দেখুন।" + v9Knowledge();
+    if (has("পণ্য", "product", "দাম", "রেট")) return "পণ্য পেজে Admin প্রতিটি পণ্যের ক্রয়মূল্য ও বিক্রয়মূল্য Input/Edit করতে পারেন। রেট ফাঁকা থাকলে হিসাব ০ ধরে হবে; অনুমান করে কোনো দাম বসানো হয় না।";
+    return "প্রশ্নটি ঠিক বুঝতে পারিনি। আপনি জানতে চান কি — বিক্রয়, নগদ জমা, বকেয়া, স্টক, খরচ, লাভ, টার্গেট, রিপোর্ট, খাতা, নাকি অ্যাপ ব্যবহারের নিয়ম?";
+  }
+
+  async function aiAsk(question) {
+    const q = String(question || "").trim();
+    if (!q) return "";
+    const key = String(db.settings.aiApiKey || "").trim();
+    if (!key) return v9LocalAnswer(q);
+    try {
+      const model = String(db.settings.aiModel || "gemini-2.0-flash").trim();
+      const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+      const sys = "তুমি SHAHIN APP-এর বাংলা সহকারী। সংক্ষেপে, সহজ বাংলায় উত্তর দাও। অ্যাপের তথ্য: " + v9Knowledge() + " বর্তমান সংক্ষিপ্ত হিসাব: বিক্রয় " + money(allStats().sales) + ", জমা " + money(allStats().deposit) + ", বকেয়া " + money(allStats().due) + "। কোনো লেনদেন বা ডেটা পরিবর্তনের নির্দেশ দিও না, শুধু তথ্য দাও।";
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: sys + "\n\nব্যবহারকারীর প্রশ্ন: " + q }] }] }) });
+      if (!res.ok) return "AI সংযোগ ব্যর্থ (HTTP " + res.status + ")। লোকাল উত্তর: " + v9LocalAnswer(q);
+      const data = await res.json();
+      const text = ((data.candidates || [])[0] || {}).content;
+      const out = ((text && text.parts) || []).map((p) => p.text || "").join("").trim();
+      return out || v9LocalAnswer(q);
+    } catch (e) {
+      return "AI সংযোগ ব্যর্থ। লোকাল উত্তর: " + v9LocalAnswer(q);
+    }
+  }
+
+  function v9Move(arr, id, dir) {
+    const i = arr.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    const t = arr[i];
+    arr[i] = arr[j];
+    arr[j] = t;
+    arr.forEach((x, k) => (x.order = k));
+  }
+
+  const V9_ACTIONS = {
+    "nb-select": (id) => { const list = (db.notebooks || []).filter((n) => n.active !== false); V9.nbIndex = Math.max(0, list.findIndex((n) => n.id === id)); V9.editNote = null; render(); },
+    "nb-edit": (id) => { const nb = activeNotebook(); if (!nb) return; const n = (nb.notes || []).find((x) => x.id === id); if (!n) return; V9.editNote = { nb: nb.id, id: n.id, date: n.date, title: n.title, text: n.text }; render(); },
+    "nb-cancel": () => { V9.editNote = null; render(); },
+    "nb-del": (id) => { const nb = activeNotebook(); if (!nb || !confirm("নোটটি মুছবেন?")) return; nb.notes = (nb.notes || []).filter((x) => x.id !== id); save(); render(); },
+    "nb-save": async () => {
+      const nb = activeNotebook(); if (!nb) return;
+      const date = ($("#nbDate") || {}).value || today();
+      const title = (($("#nbTitle") || {}).value || "").trim();
+      const text = (($("#nbText") || {}).value || "").trim();
+      if (!title && !text) return alert("শিরোনাম বা বিবরণ লিখুন।");
+      const files = [];
+      const input = $("#nbFiles");
+      for (const f of [...((input && input.files) || [])].slice(0, 5)) {
+        if (f.size > 2.5 * 1024 * 1024) { alert("ফাইল ২.৫ MB-এর কম হতে হবে: " + f.name); continue; }
+        const data = await v9ReadFile(f, 1200);
+        if (data) files.push({ name: f.name, type: f.type || "", data });
+      }
+      nb.notes = nb.notes || [];
+      if (V9.editNote && V9.editNote.nb === nb.id) {
+        const n = nb.notes.find((x) => x.id === V9.editNote.id);
+        if (n) { n.date = date; n.title = title; n.text = text; n.files = [...(n.files || []), ...files]; }
+      } else {
+        nb.notes.push({ id: "nt_" + Date.now().toString(36), date, title, text, files, at: new Date().toISOString() });
+      }
+      V9.editNote = null;
+      save(); render();
+    },
+    "stock-save": () => {
+      const target = ($("#msTarget") || {}).value || "company";
+      const pid = ($("#msProduct") || {}).value;
+      const qty = num(($("#msQty") || {}).value);
+      const cost = num(($("#msCost") || {}).value);
+      const date = ($("#msDate") || {}).value || today();
+      const desc = (($("#msDesc") || {}).value || "").trim();
+      const dsrId = ($("#msDsr") || {}).value || "";
+      if (!pid || !qty) return alert("পণ্য ও পরিমাণ দিন।");
+      if (target === "dsr" && !dsrId) return alert("DSR নির্বাচন করুন।");
+      applyStockAdjust(target, pid, qty, dsrId);
+      const p = (db.products || []).find((x) => String(x.id) === String(pid));
+      if (cost > 0 && p) p.buy = cost;
+      db.stockLog = db.stockLog || [];
+      db.stockLog.unshift({ id: "sl_" + Date.now().toString(36), date, target, dsrId, productId: pid, product: p ? p.name : "", qty, cost, desc, by: (current && current.name) || "admin", at: new Date().toISOString() });
+      db.stockLog = db.stockLog.slice(0, 300);
+      save(); render(); alert("স্টক এন্ট্রি সংরক্ষিত হয়েছে।");
+    },
+    "user-approve": (id) => { const u = (db.users || {})[id]; if (!u) return; u.status = "active"; u.approvedAt = new Date().toISOString(); save(); render(); alert("অ্যাকাউন্ট অনুমোদিত হয়েছে।"); },
+    "user-reject": (id) => { const u = (db.users || {})[id]; if (!u || !confirm("আবেদন বাতিল করবেন?")) return; u.status = "rejected"; save(); render(); },
+    "user-toggle": (id) => { const u = (db.users || {})[id]; if (!u) return; u.status = u.status === "active" ? "inactive" : "active"; save(); render(); },
+    "user-add": () => {
+      const name = (($("#nuName") || {}).value || "").trim();
+      const mobile = (($("#nuMobile") || {}).value || "").trim();
+      const pin = (($("#nuPin") || {}).value || "").trim();
+      const role = ($("#nuRole") || {}).value || "manager";
+      const dsrId = ($("#nuDsr") || {}).value || "";
+      if (!name) return alert("নাম লিখুন।");
+      if (!/^\d{10,14}$/.test(mobile)) return alert("সঠিক মোবাইল নম্বর দিন।");
+      if (!/^\d{4,12}$/.test(pin)) return alert("PIN ৪–১২ সংখ্যার হতে হবে।");
+      if (Object.values(db.users || {}).some((u) => String(u.mobile) === mobile)) return alert("এই মোবাইলে অ্যাকাউন্ট আছে।");
+      const id = "u_" + role + "_" + Date.now().toString(36);
+      db.users[id] = { id, name, mobile, pin, role, status: "active", dsrId: role === "dsr" ? dsrId : "", createdAt: new Date().toISOString() };
+      save(); render(); alert("অ্যাকাউন্ট তৈরি হয়েছে।");
+    },
+    "opening-apply": () => {
+      if (db.opening && db.opening.done && !confirm("ওপেনিং আগে প্রয়োগ হয়েছে। আবার করলে স্টকে আবার যোগ হবে। চালিয়ে যাবেন?")) return;
+      const date = ($("#opDate") || {}).value || today();
+      const note = (($("#opNote") || {}).value || "").trim();
+      let count = 0;
+      db.opening = db.opening || {}; db.opening.stock = db.opening.stock || {};
+      $$("[data-op]").forEach((el) => {
+        const qty = num(el.value), pid = el.dataset.pid;
+        if (!qty) return;
+        applyStockAdjust(el.dataset.op === "general" ? "general" : "company", pid, qty);
+        if (el.dataset.op === "general") db.opening.stock[pid] = num(db.opening.stock[pid]) + qty;
+        count++;
+      });
+      db.opening.done = true; db.opening.date = date; db.opening.note = note;
+      db.stockLog = db.stockLog || [];
+      db.stockLog.unshift({ id: "op_" + Date.now().toString(36), type: "opening", date, target: "general", product: "(Opening Stock)", qty: count, desc: note, by: (current && current.name) || "admin", at: new Date().toISOString() });
+      save(); render(); alert("ওপেনিং স্টক প্রয়োগ হয়েছে (" + count + " এন্ট্রি)।");
+    },
+    "opening-due": () => {
+      db.opening = db.opening || {}; db.opening.dues = db.opening.dues || {};
+      db.opening.dues.company = num(($("#opCompanyDue") || {}).value);
+      db.dealerOpeningDue = num(($("#opDealerDue") || {}).value);
+      db.opening.dues.dsr = db.opening.dues.dsr || {};
+      $$(".op-dsr").forEach((el) => { db.opening.dues.dsr[el.dataset.id] = num(el.value); });
+      db.opening.dueAppliedAt = new Date().toISOString();
+      save(); render(); alert("পূর্বের বকেয়া সংরক্ষিত হয়েছে।");
+    },
+    "brand-save": () => {
+      db.appName = (($("#brandName") || {}).value || "").trim() || db.appName;
+      db.slogan = (($("#brandTagline") || {}).value || "").trim();
+      db.branding = db.branding || {};
+      db.branding.primary = ($("#brandPrimary") || {}).value || db.branding.primary;
+      db.branding.secondary = ($("#brandSecondary") || {}).value || db.branding.secondary;
+      db.branding.bg = ($("#brandBg") || {}).value || db.branding.bg;
+      ["logo", "loginLogo", "dashLogo", "loadingLogo"].forEach((k) => { if (V9.logoTemp[k]) db.branding[k] = V9.logoTemp[k]; });
+      save(); applyBranding(); render(); alert("ব্র্যান্ডিং সংরক্ষিত হয়েছে।");
+    },
+    "brand-reset": () => {
+      if (!confirm("ব্র্যান্ডিং আগের অবস্থায় ফিরিয়ে নেবেন?")) return;
+      V9.logoTemp = {};
+      db.branding = { ...fresh().branding };
+      db.appName = "SHAHIN APP"; db.slogan = "Smart Business Solution";
+      save(); applyBranding(); render();
+    },
+    "banner-add": () => {
+      db.banners = db.banners || [];
+      const text = (($("#bannerText") || {}).value || "").trim();
+      const image = V9.logoTemp.bannerNew || "";
+      if (!image && !text) return alert("ব্যানার ছবি বা লেখা দিন।");
+      db.banners.push({ id: "bn_" + Date.now().toString(36), title: text || "ব্যানার", text, image, link: "", active: true, order: db.banners.length });
+      V9.logoTemp.bannerNew = "";
+      save(); render();
+    },
+    "banner-del": (id) => { db.banners = (db.banners || []).filter((b) => b.id !== id); save(); render(); },
+    "banner-toggle": (id) => { const b = (db.banners || []).find((x) => x.id === id); if (!b) return; b.active = b.active === false; save(); render(); },
+    "banner-up": (id) => { v9Move(db.banners || [], id, -1); save(); render(); },
+    "banner-down": (id) => { v9Move(db.banners || [], id, 1); save(); render(); },
+    "banner-save": () => { $$(".banner-link").forEach((el) => { const b = (db.banners || []).find((x) => x.id === el.dataset.bid); if (b) b.link = /^https?:\/\//.test(el.value.trim()) ? el.value.trim() : ""; }); save(); render(); alert("ব্যানার সংরক্ষিত হয়েছে।"); },
+    "report-save": () => {
+      const s = db.settings;
+      s.reportCompany = (($("#rbCompany") || {}).value || "").trim();
+      s.reportTitle = (($("#rbTitle") || {}).value || "").trim() || "Report";
+      s.reportHeaderNote = (($("#rbHead") || {}).value || "").trim();
+      s.reportFooterNote = (($("#rbFooter") || {}).value || "").trim();
+      s.signatureName = (($("#rbSignName") || {}).value || "").trim();
+      s.signatureRole = (($("#rbSignRole") || {}).value || "").trim();
+      if (V9.logoTemp.reportLogo) s.reportLogo = V9.logoTemp.reportLogo;
+      if (V9.logoTemp.signature) s.signatureImage = V9.logoTemp.signature;
+      save(); render(); alert("রিপোর্ট ব্র্যান্ডিং সংরক্ষিত হয়েছে।");
+    },
+    "perm-save": () => {
+      db.rolePerms = db.rolePerms || {};
+      [["dealer", "dealer"], ["manager", "manager"], ["dsr", "dsr"]].forEach(([r]) => {
+        db.rolePerms[r] = db.rolePerms[r] || {};
+        ["view", "edit", "dsrView", "dsrEdit", "products", "stock", "expenses", "reports", "accounts", "notebook", "intake", "distribution"].forEach((k) => {
+          const el = $("#rp_" + r + "_" + k);
+          if (el) db.rolePerms[r][k] = !!el.checked;
+        });
+      });
+      save(); render(); alert("অনুমতি সংরক্ষিত হয়েছে।");
+    },
+    "sec-save": () => {
+      const m = (($("#secMobile") || {}).value || "").trim();
+      if (m && !/^\d{10,14}$/.test(m)) return alert("সঠিক মোবাইল নম্বর দিন।");
+      if (m) db.adminMobile = m;
+      db.session = db.session || {};
+      db.session.idleMinutes = Math.max(0, num(($("#secIdle") || {}).value));
+      const admin = Object.values(db.users || {}).find((u) => u.role === "admin");
+      if (admin && m) admin.mobile = m;
+      save(); render(); alert("সেশন সেটিংস সংরক্ষিত হয়েছে।");
+    },
+    "pin-change": () => {
+      const oldp = (($("#pinOld") || {}).value || "").trim();
+      const np = (($("#pinNew") || {}).value || "").trim();
+      const np2 = (($("#pinNew2") || {}).value || "").trim();
+      const admin = Object.values(db.users || {}).find((u) => u.role === "admin");
+      if (!admin) return alert("Admin অ্যাকাউন্ট পাওয়া যায়নি।");
+      if (String(admin.pin) !== oldp && oldp !== String(db.adminPin || "")) return alert("পুরোনো PIN সঠিক নয়।");
+      if (!/^\d{4,12}$/.test(np)) return alert("নতুন PIN ৪–১২ সংখ্যার হতে হবে।");
+      if (np !== np2) return alert("নতুন PIN দুইবার মিলছে না।");
+      admin.pin = np; db.adminPin = np;
+      pushLoginHistory({ name: admin.name, mobile: admin.mobile, role: "admin" }, true);
+      save(); render(); alert("PIN পরিবর্তন হয়েছে।");
+    },
+    "hist-clear": () => { if (!confirm("Login ও ভুল PIN ইতিহাস মুছবেন?")) return; db.loginHistory = []; db.wrongPins = []; save(); render(); },
+    "logout-now": () => go("logout"),
+    "qa-save": () => {
+      $$("[data-qaid]").forEach((row) => {
+        const a = (db.quickActions || []).find((x) => x.id === row.dataset.qaid);
+        if (!a) return;
+        a.icon = (row.querySelector(".qa-icon") || {}).value || "•";
+        a.label = (row.querySelector(".qa-label") || {}).value || a.label;
+        a.go = (row.querySelector(".qa-go") || {}).value || a.go;
+        a.active = !!(row.querySelector(".qa-active") || {}).checked;
+        a.roles = [...row.querySelectorAll(".qa-role")].filter((c) => c.checked).map((c) => c.value);
+      });
+      save(); render(); alert("Quick Action সংরক্ষিত হয়েছে।");
+    },
+    "qa-add": () => {
+      const label = (($("#qaNewLabel") || {}).value || "").trim();
+      if (!label) return alert("বাটনের নাম দিন।");
+      db.quickActions = db.quickActions || [];
+      db.quickActions.push({ id: "qa_" + Date.now().toString(36), label, icon: (($("#qaNewIcon") || {}).value || "★").trim() || "★", go: ($("#qaNewGo") || {}).value || "reports", active: true, roles: [], order: db.quickActions.length });
+      save(); render();
+    },
+    "qa-del": (id) => { db.quickActions = (db.quickActions || []).filter((a) => a.id !== id); save(); render(); },
+    "qa-up": (id) => { v9Move(db.quickActions || [], id, -1); save(); render(); },
+    "qa-down": (id) => { v9Move(db.quickActions || [], id, 1); save(); render(); },
+    "card-save": () => {
+      $$("[data-cid]").forEach((row) => {
+        const c = (db.summaryCards || []).find((x) => x.id === row.dataset.cid);
+        if (!c) return;
+        c.icon = (row.querySelector(".card-icon") || {}).value || "•";
+        c.label = (row.querySelector(".card-label") || {}).value || c.label;
+        c.metric = (row.querySelector(".card-metric") || {}).value || c.metric;
+        c.active = !!(row.querySelector(".card-active") || {}).checked;
+      });
+      save(); render(); alert("Summary Card সংরক্ষিত হয়েছে।");
+    },
+    "card-add": () => {
+      const label = (($("#cardNewLabel") || {}).value || "").trim();
+      if (!label) return alert("কার্ডের নাম দিন।");
+      db.summaryCards = db.summaryCards || [];
+      db.summaryCards.push({ id: "sc_" + Date.now().toString(36), label, icon: (($("#cardNewIcon") || {}).value || "৳").trim() || "৳", metric: ($("#cardNewMetric") || {}).value || "monthSales", color: "c" + ((db.summaryCards.length % 6) + 1), active: true, order: db.summaryCards.length });
+      save(); render();
+    },
+    "card-del": (id) => { db.summaryCards = (db.summaryCards || []).filter((c) => c.id !== id); save(); render(); },
+    "card-up": (id) => { v9Move(db.summaryCards || [], id, -1); save(); render(); },
+    "card-down": (id) => { v9Move(db.summaryCards || [], id, 1); save(); render(); },
+    "nbcfg-save": () => {
+      $$("[data-nbid]").forEach((row) => {
+        const n = (db.notebooks || []).find((x) => x.id === row.dataset.nbid);
+        if (!n) return;
+        n.name = (row.querySelector(".nb-name") || {}).value || n.name;
+        n.active = !!(row.querySelector(".nb-active") || {}).checked;
+      });
+      save(); render(); alert("খাতা সেটিংস সংরক্ষিত হয়েছে।");
+    },
+    "nbcfg-add": () => {
+      const name = (($("#nbNewName") || {}).value || "").trim();
+      if (!name) return alert("খাতার নাম দিন।");
+      db.notebooks = db.notebooks || [];
+      db.notebooks.push({ id: "nb_" + Date.now().toString(36), name, active: true, notes: [] });
+      save(); render();
+    },
+    "nbcfg-del": (id) => { if (!confirm("খাতাটি মুছবেন? এর নোটগুলোও মুছে যাবে।")) return; db.notebooks = (db.notebooks || []).filter((n) => n.id !== id); save(); render(); },
+  };
+
+  document.addEventListener("click", (e) => {
+    const ask = e.target.closest("[data-ask]");
+    if (ask) {
+      const input = $("#ask");
+      const form = $("#chatForm");
+      if (input && form) { input.value = ask.dataset.ask; if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }
+      return;
+    }
+    const el = e.target.closest("[data-v9]");
+    if (!el) return;
+    const fn = V9_ACTIONS[el.dataset.v9];
+    if (fn) { e.preventDefault(); fn(el.dataset.id || "", el); }
+  });
+
+  document.addEventListener("change", async (e) => {
+    const key = e.target && e.target.dataset && e.target.dataset.v9file;
+    if (!key) return;
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.size > 3 * 1024 * 1024) return alert("ফাইল ৩ MB-এর কম হতে হবে।");
+    const data = await v9ReadFile(f, 1000);
+    if (!data) return alert("ফাইল পড়া যায়নি।");
+    V9.logoTemp[key] = data;
+    const pv = $("#brandPreview");
+    if (pv && ["logo", "loginLogo", "dashLogo", "loadingLogo"].includes(key)) pv.src = data;
+    alert("ছবি নির্বাচিত হয়েছে। এখন সংরক্ষণ করুন।");
+  });
+
   /* ==== V9A END ==== */
   current = getAuth();
   if (current) {
