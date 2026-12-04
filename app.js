@@ -3290,6 +3290,9 @@
     }
     if (!d || !d.token) {
       const msg = String((lastErr && lastErr.message) || "");
+      /* Supabase-এ SQL ফাইলটি এখনো Run করা না হলে ফাংশন পাওয়া যায় না (404/PGRST202) */
+      if (/PGRST202|PGRST203|no matches were found|Could not find the function|HTTP 404/i.test(msg))
+        return { code: "missing_backend", message: msg };
       const network = /fetch|network|failed|timeout|load failed|abort|HTTP 5\d\d/i.test(msg);
       return { code: network ? "network" : "auth", message: msg };
     }
@@ -3337,6 +3340,7 @@
     if (!/^\d{4,12}$/.test(pin)) return loginMessage("PIN ৪–১২ সংখ্যার হতে হবে।", "err");
     const btn = $("#loginBtn");
     V9.busy = true;
+    V9.cloudBackendMissing = false;
     if (btn) btn.disabled = true;
     bootShow(true);
     const startedAt = Date.now();
@@ -3358,7 +3362,7 @@
       const res = await cloudLogin(user || { mobile, role: "" }, pin);
       if (res.code === "network")
         throw { kind: "network", message: "ইন্টারনেট সংযোগ পাওয়া যায়নি। Wi-Fi বা মোবাইল ডেটা চালু করে আবার চেষ্টা করুন।" };
-      user = findUser(mobile, pin);
+      if (res.code === "missing_backend") V9.cloudBackendMissing = true;
       if (user && !["admin", "dealer"].includes(user.role))
         throw { kind: "auth", message: "এই অ্যাকাউন্ট লগইনের জন্য চালু নেই। শুধু Admin ও Dealer অ্যাকাউন্টে প্রবেশ করা যাবে।" };
       if (!user) {
@@ -3383,6 +3387,8 @@
       await keepBoot();
       bootShow(false);
       showApp();
+      if (V9.cloudBackendMissing)
+        alert("Cloud যাচাই সক্রিয় নয় — Local অ্যাকাউন্ট দিয়ে প্রবেশ হয়েছে। Supabase → SQL Editor-এ supabase/shahin_cloud_sync.sql একবার Run করুন।");
       startIdleWatch();
       if (cloudToken) cloudStartPolling();
     } catch (e) {
