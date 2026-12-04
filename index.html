@@ -13,16 +13,85 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="login" class="login-screen">
-  <div class="login-card"><div class="brand-mark"><img src="./icons/icon-192.png" alt="SHAHIN APP logo"></div><h1>SHAHIN APP</h1><p>Smart Business Solution</p>
-  <div id="setupNote" class="notice hidden"></div>
-  <div id="loginBox"><label>PIN নম্বর</label><input id="loginPin" type="password" inputmode="numeric" maxlength="12" placeholder="আপনার PIN লিখুন" autocomplete="off">
-  <button class="primary wide" id="loginBtn" type="button">প্রবেশ করুন</button></div>
-  <div id="setupBox" class="hidden"><h3>প্রথমবার: Admin PIN তৈরি করুন</h3><label>নতুন PIN (৬–১২ সংখ্যা)</label><input id="newPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><label>PIN আবার লিখুন</label><input id="newPin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><button class="primary wide" id="setupBtn" type="button">PIN তৈরি করে প্রবেশ করুন</button></div>
-  <div id="loginMsg" class="msg"></div></div>
+<div id="login" class="login-screen v9-login">
+  <div class="login-card v9-card">
+    <div class="brand-mark v9-mark"><img id="loginLogo" src="./icons/icon-192.png" alt="SHAHIN APP logo"></div>
+    <h1 id="loginAppName">SHAHIN APP</h1>
+    <p id="loginTagline" class="login-tagline">Smart Business Solution</p>
+
+    <div id="loginBox">
+      <label class="v9-label" for="loginMobile">মোবাইল নম্বর</label>
+      <div class="v9-input"><span aria-hidden="true">📱</span><input id="loginMobile" type="tel" inputmode="numeric" maxlength="14" placeholder="01XXXXXXXXX" autocomplete="tel"></div>
+      <label class="v9-label" for="loginPin">PIN নম্বর</label>
+      <div class="v9-input"><span aria-hidden="true">🔒</span><input id="loginPin" type="password" inputmode="numeric" maxlength="12" placeholder="আপনার PIN লিখুন" autocomplete="off"><button type="button" id="pinToggle" class="pin-toggle" aria-label="PIN দেখুন">👁</button></div>
+      <button class="primary wide v9-login-btn" id="loginBtn" type="button">প্রবেশ করুন</button>
+      <div class="v9-links">
+        <button type="button" id="openRegister" class="linkbtn">＋ নতুন অ্যাকাউন্ট</button>
+        <button type="button" id="openHelp" class="linkbtn">সাহায্য</button>
+        <button type="button" id="openLoginSettings" class="linkbtn">⚙ সেটিংস</button>
+      </div>
+      <div id="loginMsg" class="msg" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="registerBox" class="hidden">
+      <h3>নতুন Dealer অ্যাকাউন্ট</h3>
+      <p class="v9-hint">Admin অনুমোদনের পর অ্যাকাউন্ট সক্রিয় হবে।</p>
+      <label class="v9-label" for="regName">নাম</label>
+      <div class="v9-input"><input id="regName" placeholder="আপনার নাম"></div>
+      <label class="v9-label" for="regMobile">মোবাইল নম্বর</label>
+      <div class="v9-input"><input id="regMobile" type="tel" inputmode="numeric" maxlength="14" placeholder="01XXXXXXXXX"></div>
+      <label class="v9-label" for="regPin">PIN নম্বর</label>
+      <div class="v9-input"><input id="regPin" type="password" inputmode="numeric" maxlength="12" placeholder="৬–১২ সংখ্যা"></div>
+      <label class="v9-label" for="regPin2">PIN নিশ্চিত করুন</label>
+      <div class="v9-input"><input id="regPin2" type="password" inputmode="numeric" maxlength="12" placeholder="আবার লিখুন"></div>
+      <button class="primary wide" id="registerBtn" type="button">আবেদন পাঠান</button>
+      <button class="btn wide" id="registerBack" type="button">ফিরে যান</button>
+      <div id="registerMsg" class="msg"></div>
+    </div>
+
+    <div id="helpBox" class="hidden">
+      <h3>সাহায্য</h3>
+      <div class="v9-help">
+        <p><b>লগইন:</b> মোবাইল নম্বর ও PIN একসাথে দিতে হবে।</p>
+        <p><b>Admin:</b> প্রথমবার মোবাইল <b>01700000000</b> ও PIN <b>612600</b> দিয়ে প্রবেশ করুন, তারপর Settings → নিরাপত্তা থেকে মোবাইল/PIN বদলান।</p>
+        <p><b>নতুন অ্যাকাউন্ট:</b> “নতুন অ্যাকাউন্ট” থেকে Dealer আবেদন করুন; Admin অনুমোদন করলে সক্রিয় হবে।</p>
+        <p><b>Cloud Sync:</b> Settings → সেটিংস → Supabase URL ও Publishable Key দিন।</p>
+        <p>সমস্যা হলে Admin-এর সাথে যোগাযোগ করুন।</p>
+      </div>
+      <button class="btn wide" id="helpBack" type="button">ফিরে যান</button>
+    </div>
+
+    <div id="loginSettingsBox" class="hidden">
+      <h3>Cloud সেটিংস</h3>
+      <p class="v9-hint">একবার দিন; এরপর সব ডিভাইস একই ডেটা পাবে।</p>
+      <label class="v9-label" for="loginCloudUrl">Supabase Project URL</label>
+      <div class="v9-input"><input id="loginCloudUrl" placeholder="https://xxxx.supabase.co" autocomplete="off"></div>
+      <label class="v9-label" for="loginCloudKey">Publishable / anon key</label>
+      <div class="v9-input"><input id="loginCloudKey" type="password" placeholder="sb_publishable_..." autocomplete="off"></div>
+      <button class="primary wide" id="loginCloudSave" type="button">সংরক্ষণ করুন</button>
+      <button class="btn wide" id="loginSettingsBack" type="button">ফিরে যান</button>
+      <div id="loginSettingsMsg" class="msg"></div>
+    </div>
+  </div>
+  <div class="login-foot"><span id="loginFootName">SHAHIN APP</span> · <span id="loginFootSlogan">Smart Business Solution</span></div>
 </div>
+
+<div id="bootScreen" class="boot-screen hidden" role="status" aria-live="polite">
+  <div class="boot-ring">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="boot-track" cx="60" cy="60" r="52"></circle>
+      <circle class="boot-arc" cx="60" cy="60" r="52"></circle>
+    </svg>
+    <img id="bootLogo" src="./icons/icon-192.png" alt="">
+  </div>
+  <h2 id="bootName">SHAHIN APP</h2>
+  <p id="bootTagline" class="boot-tagline">Smart Business Solution</p>
+  <div class="boot-dots"><i></i><i></i><i></i></div>
+  <p class="boot-text">প্রবেশ প্রক্রিয়াধীন...</p>
+</div>
+
 <div id="app" class="hidden">
-<header class="topbar"><button class="iconbtn" id="menuBtn">☰</button><div class="brand"><img class="hdr-logo" src="./icons/icon-192.png" alt=""><div class="brand-txt"><b id="appName">SHAHIN APP</b><small id="appSlogan">Smart Business Solution</small></div></div><button class="target-pill" id="targetOpen">↗ <span id="targetPercent">0%</span><small>লক্ষ্য</small></button><button class="iconbtn header-support" id="supportBtn" aria-label="সাপোর্ট">🎧</button><button class="iconbtn" id="scanBtn" aria-label="স্ক্যানার">⌖</button></header>
+<header class="topbar"><button class="iconbtn" id="menuBtn" aria-label="মেনু">☰</button><div class="brand"><img class="hdr-logo" id="hdrLogo" src="./icons/icon-192.png" alt=""><div class="brand-txt"><b id="appName">SHAHIN APP</b><small id="appSlogan">Smart Business Solution</small></div></div><button class="target-pill" id="targetOpen">↗ <span id="targetPercent">0%</span><small>লক্ষ্য</small></button><button class="iconbtn header-support" id="supportBtn" aria-label="AI সাপোর্ট">🎧</button><button class="iconbtn" id="scanBtn" aria-label="স্ক্যানার">⌖</button></header>
 <main id="view"></main>
 <nav class="bottom-nav">
 <button data-page="dashboard"><span>⌂</span>হোম</button><button data-page="expenses"><span>▣</span>খরচ</button><button data-page="dsr" class="nav-dsr"><span>♟</span>DSR</button><button data-page="settings"><span>⚙</span>সেটিংস</button><button data-page="more"><span>•••</span>অন্যান্য</button>
