@@ -255,6 +255,8 @@
       note: "",
     },
     stockLog: [],
+    companyStock: {},
+    dealerOpeningDue: 0,
     rolePerms: {
       dealer: { dashboard: true, dsr: true, products: true, stock: true, accounts: true, intake: true, distribution: true, reports: true, expenses: true, notebook: true, edit: true },
       manager: { dashboard: true, dsr: true, products: true, stock: true, accounts: true, intake: false, distribution: false, reports: true, expenses: true, notebook: true, edit: true },
@@ -398,6 +400,7 @@
       ? raw.products
       : fresh().products;
     next.banners = Array.isArray(raw.banners) ? raw.banners : [];
+    v9MergePayload(next, raw);
     return next;
   }
   async function migrateLocalAdminDataToCloud() {
@@ -823,7 +826,7 @@
   $("#loginPin").addEventListener("keydown", (e) => {
     if (e.key === "Enter") login();
   });
-  function loginMode() {
+  function loginModeLegacy() {
     $("#setupBox").classList.add("hidden");
     $("#loginBox").classList.remove("hidden");
     $("#setupNote").classList.add("hidden");
@@ -2070,6 +2073,7 @@
   };
   function showApp() {
     current = current || getAuth() || { role: "admin" };
+    applyBranding();
     $("#login").classList.add("hidden");
     $("#app").classList.remove("hidden");
     render();
@@ -2094,6 +2098,9 @@
       intake,
       distribution,
       scanner,
+      notebook,
+      opening,
+      users,
     };
     $("#view").innerHTML = (views[page] || dashboard)();
     startBanner();
@@ -2927,6 +2934,621 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   saveMigrationSnapshot();
+  /* ==== V9A ==== */
+  const V9 = {
+    busy: false,
+    idleTimer: null,
+    nbIndex: 0,
+    logoTemp: {},
+    editNote: null,
+    lastActivity: Date.now(),
+  };
+
+  const V9_PAGES = [
+    ["dsr", "DSR হিসাব"],
+    ["products", "পণ্য"],
+    ["stock", "স্টক"],
+    ["accounts", "অ্যাকাউন্ট"],
+    ["intake", "মাল গ্রহণ"],
+    ["distribution", "DSR-কে মাল"],
+    ["reports", "রিপোর্ট"],
+    ["expenses", "খরচ"],
+    ["notebook", "খাতা"],
+    ["settings", "সেটিংস"],
+    ["target", "টার্গেট"],
+    ["support", "সাপোর্ট"],
+  ];
+
+  function v9Defaults() {
+    const base = fresh();
+    db.version = 9;
+    db.branding = { ...base.branding, ...(db.branding || {}) };
+    db.quickActions = Array.isArray(db.quickActions) && db.quickActions.length ? db.quickActions : base.quickActions;
+    db.summaryCards = Array.isArray(db.summaryCards) && db.summaryCards.length ? db.summaryCards : base.summaryCards;
+    db.notebooks = Array.isArray(db.notebooks) && db.notebooks.length ? db.notebooks : base.notebooks;
+    db.opening = { ...base.opening, ...(db.opening || {}) };
+    db.opening.dues = { ...base.opening.dues, ...((db.opening || {}).dues || {}) };
+    db.opening.stock = db.opening.stock || {};
+    db.opening.dsrStock = db.opening.dsrStock || {};
+    db.stockLog = Array.isArray(db.stockLog) ? db.stockLog : [];
+    db.companyStock = db.companyStock && typeof db.companyStock === "object" ? db.companyStock : {};
+    db.dealerOpeningDue = num(db.dealerOpeningDue);
+    db.rolePerms = {
+      dealer: { ...base.rolePerms.dealer, ...((db.rolePerms || {}).dealer || {}) },
+      manager: { ...base.rolePerms.manager, ...((db.rolePerms || {}).manager || {}) },
+      dsr: { ...base.rolePerms.dsr, ...((db.rolePerms || {}).dsr || {}) },
+    };
+    db.loginHistory = Array.isArray(db.loginHistory) ? db.loginHistory : [];
+    db.wrongPins = Array.isArray(db.wrongPins) ? db.wrongPins : [];
+    db.alerts = Array.isArray(db.alerts) ? db.alerts : [];
+    db.session = { ...base.session, ...(db.session || {}) };
+    db.users = db.users && typeof db.users === "object" ? db.users : {};
+    if (!Object.keys(db.users).length) {
+      db.users.u_admin = {
+        id: "u_admin",
+        name: (db.dealer && db.dealer.name) || "Admin",
+        mobile: db.adminMobile || "01700000000",
+        pin: String(db.adminPin || MASTER_ADMIN_PIN),
+        role: "admin",
+        status: "active",
+        createdAt: new Date().toISOString(),
+      };
+      Object.entries(db.dealers || {}).forEach(([id, x]) => {
+        if (x && x.pin) {
+          db.users["u_dealer_" + id] = {
+            id: "u_dealer_" + id,
+            name: x.name || "Dealer",
+            mobile: x.mobile || "",
+            pin: String(x.pin),
+            role: "dealer",
+            status: x.status === "pending" ? "pending" : "active",
+            dealerId: id,
+            createdAt: new Date().toISOString(),
+          };
+        }
+      });
+    }
+    if (!Object.values(db.users).some((u) => u.role === "admin")) {
+      db.users.u_admin = {
+        id: "u_admin",
+        name: "Admin",
+        mobile: db.adminMobile || "01700000000",
+        pin: String(db.adminPin || MASTER_ADMIN_PIN),
+        role: "admin",
+        status: "active",
+        createdAt: new Date().toISOString(),
+      };
+    }
+    db.adminMobile = db.adminMobile || (Object.values(db.users).find((u) => u.role === "admin") || {}).mobile || "01700000000";
+  }
+
+  function v9MergePayload(next, raw) {
+    const base = fresh();
+    next.branding = { ...base.branding, ...(raw.branding || {}) };
+    next.quickActions = Array.isArray(raw.quickActions) && raw.quickActions.length ? raw.quickActions : base.quickActions;
+    next.summaryCards = Array.isArray(raw.summaryCards) && raw.summaryCards.length ? raw.summaryCards : base.summaryCards;
+    next.notebooks = Array.isArray(raw.notebooks) && raw.notebooks.length ? raw.notebooks : base.notebooks;
+    next.opening = { ...base.opening, ...(raw.opening || {}) };
+    next.opening.dues = { ...base.opening.dues, ...((raw.opening || {}).dues || {}) };
+    next.opening.stock = (raw.opening && raw.opening.stock) || {};
+    next.opening.dsrStock = (raw.opening && raw.opening.dsrStock) || {};
+    next.stockLog = Array.isArray(raw.stockLog) ? raw.stockLog : [];
+    next.companyStock = raw.companyStock && typeof raw.companyStock === "object" ? raw.companyStock : {};
+    next.dealerOpeningDue = num(raw.dealerOpeningDue);
+    next.rolePerms = {
+      dealer: { ...base.rolePerms.dealer, ...((raw.rolePerms || {}).dealer || {}) },
+      manager: { ...base.rolePerms.manager, ...((raw.rolePerms || {}).manager || {}) },
+      dsr: { ...base.rolePerms.dsr, ...((raw.rolePerms || {}).dsr || {}) },
+    };
+    next.loginHistory = Array.isArray(raw.loginHistory) ? raw.loginHistory : [];
+    next.wrongPins = Array.isArray(raw.wrongPins) ? raw.wrongPins : [];
+    next.alerts = Array.isArray(raw.alerts) ? raw.alerts : [];
+    next.session = { ...base.session, ...(raw.session || {}) };
+    next.users = raw.users && typeof raw.users === "object" ? raw.users : next.users || {};
+    next.adminMobile = raw.adminMobile || next.adminMobile || "01700000000";
+    return next;
+  }
+
+  function applyBranding() {
+    const b = db.branding || {};
+    const logo = b.logo || "./icons/icon-192.png";
+    const name = db.appName || "SHAHIN APP";
+    const slogan = db.slogan || "Smart Business Solution";
+    document.documentElement.style.setProperty("--v9-primary", b.primary || "#0756d9");
+    document.documentElement.style.setProperty("--v9-secondary", b.secondary || "#0b3fa8");
+    document.documentElement.style.setProperty("--v9-bg", b.bg || "#f4f7ff");
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    const img = (id, src) => { const el = document.getElementById(id); if (el) el.src = src; };
+    set("loginAppName", name); set("loginTagline", slogan);
+    set("loginFootName", name); set("loginFootSlogan", slogan);
+    set("bootName", name); set("bootTagline", slogan);
+    set("appName", name); set("appSlogan", slogan);
+    img("loginLogo", b.loginLogo || logo);
+    img("bootLogo", b.loadingLogo || logo);
+    img("hdrLogo", b.dashLogo || logo);
+    document.title = name;
+  }
+
+  function bootShow(on) {
+    const b = $("#bootScreen");
+    if (!b) return;
+    if (on) applyBranding();
+    b.classList.toggle("hidden", !on);
+  }
+
+  function loginPanel(which) {
+    ["loginBox", "registerBox", "helpBox", "loginSettingsBox"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== which);
+    });
+    if (which === "loginBox") loginMessage("");
+  }
+
+  function loginMessage(text, kind) {
+    const el = $("#loginMsg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function rolePerms(role) {
+    if (role === "admin")
+      return { view: true, edit: true, dsrView: true, dsrEdit: true, products: true, stock: true, expenses: true, reports: true, accounts: true, notebook: true, intake: true, distribution: true };
+    return { ...(((db.rolePerms || {})[role]) || (db.rolePerms || {}).dealer || {}) };
+  }
+
+  function findUser(mobile, pin) {
+    const m = String(mobile || "").trim();
+    const p = String(pin || "").trim();
+    const users = Object.values(db.users || {});
+    let u = users.find((x) => String(x.mobile || "").trim() === m && String(x.pin || "") === p);
+    if (!u && p === String(db.adminPin || MASTER_ADMIN_PIN) && (m === String(db.adminMobile) || m === "01700000000")) {
+      u = users.find((x) => x.role === "admin") || null;
+    }
+    return u || null;
+  }
+
+  function pushLoginHistory(user, ok) {
+    db.loginHistory = Array.isArray(db.loginHistory) ? db.loginHistory : [];
+    db.loginHistory.unshift({ at: new Date().toISOString(), name: user.name || "", mobile: user.mobile || "", role: user.role || "", ok: !!ok });
+    db.loginHistory = db.loginHistory.slice(0, 60);
+  }
+
+  function recordWrongPin(mobile) {
+    db.wrongPins = Array.isArray(db.wrongPins) ? db.wrongPins : [];
+    db.wrongPins.unshift({ at: new Date().toISOString(), mobile: String(mobile || "") });
+    db.wrongPins = db.wrongPins.slice(0, 60);
+  }
+
+  async function cloudLogin(user, pin) {
+    if (!cloudCfg.url || !cloudCfg.key) return { code: "local" };
+    const call = async (name, args) => {
+      try {
+        return { r: await cloudRpc(name, args) };
+      } catch (e) {
+        return { e: e || new Error("network") };
+      }
+    };
+    const first = await call("shahin_cloud_login_account", { p_mobile: String(user.mobile || ""), p_pin: String(pin) });
+    let d = first.r;
+    if (!d || !d.token) {
+      const second = await call("shahin_cloud_login_pin", { p_pin: String(pin) });
+      if (second.e && first.e) {
+        const msg = String((second.e && second.e.message) || "");
+        return { code: /fetch|network|failed|timeout|load failed|abort/i.test(msg) ? "network" : "auth" };
+      }
+      d = second.r;
+    }
+    if (!d || !d.token) return { code: "auth" };
+    cloudToken = d.token;
+    cloudRole = d.role || user.role;
+    cloudDirty = false;
+    sessionStorage.setItem("shahin_cloud_token", cloudToken);
+    cloudRevision = Number(d.revision || 0);
+    try {
+      const state = await cloudRpc("shahin_cloud_read", { p_token: cloudToken });
+      if (state && state.payload) {
+        db = normalizeCloudData(state.payload);
+        v9Defaults();
+        localStorage.setItem(KEY, JSON.stringify(db));
+        cloudRevision = Number(state.revision || cloudRevision);
+      }
+    } catch (e) {
+      /* keep local copy if the read fails */
+    }
+    return { code: "ok" };
+  }
+
+  async function login() {
+    if (V9.busy) return;
+    const mobile = (($("#loginMobile") || {}).value || "").trim();
+    const pin = (($("#loginPin") || {}).value || "").trim();
+    loginMessage("");
+    if (!/^\d{10,14}$/.test(mobile)) return loginMessage("সঠিক মোবাইল নম্বর দিন (কমপক্ষে ১০ ডিজিট)।", "err");
+    if (!/^\d{4,12}$/.test(pin)) return loginMessage("PIN ৪–১২ সংখ্যার হতে হবে।", "err");
+    const user = findUser(mobile, pin);
+    const btn = $("#loginBtn");
+    V9.busy = true;
+    if (btn) { btn.disabled = true; btn.textContent = "অপেক্ষা করুন..."; }
+    bootShow(true);
+    try {
+      if (!user) {
+        recordWrongPin(mobile);
+        save();
+        throw { kind: "auth", message: "মোবাইল নম্বর বা PIN সঠিক নয়।" };
+      }
+      if (user.status === "pending") throw { kind: "auth", message: "আপনার অ্যাকাউন্ট Admin অনুমোদনের অপেক্ষায় আছে।" };
+      if (user.status === "rejected" || user.status === "inactive") throw { kind: "auth", message: "আপনার অ্যাকাউন্ট নিষ্ক্রিয়। Admin-এর সাথে যোগাযোগ করুন।" };
+      if (["admin", "dealer"].includes(user.role)) {
+        const res = await cloudLogin(user, pin);
+        if (res.code === "network")
+          throw { kind: "network", message: "নেটওয়ার্ক সমস্যা: Cloud সার্ভারে পৌঁছানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।" };
+        if (res.code === "auth")
+          throw { kind: "auth", message: "Cloud যাচাইয়ে মোবাইল বা PIN মেলেনি।" };
+      }
+      current = {
+        role: user.role,
+        userId: user.id,
+        name: user.name || "",
+        mobile: user.mobile || "",
+        dsrId: user.dsrId || "",
+        perms: rolePerms(user.role),
+        at: Date.now(),
+      };
+      sessionStorage.setItem(AUTH, JSON.stringify(current));
+      pushLoginHistory(user, true);
+      save();
+      await new Promise((r) => setTimeout(r, 700));
+      bootShow(false);
+      showApp();
+      startIdleWatch();
+      if (cloudToken) cloudStartPolling();
+    } catch (e) {
+      bootShow(false);
+      loginMessage((e && e.message) || "লগইন ব্যর্থ হয়েছে।", e && e.kind === "network" ? "warn" : "err");
+    } finally {
+      V9.busy = false;
+      if (btn) { btn.disabled = false; btn.textContent = "প্রবেশ করুন"; }
+    }
+  }
+
+  function registerAccount() {
+    const name = (($("#regName") || {}).value || "").trim();
+    const mobile = (($("#regMobile") || {}).value || "").trim();
+    const pin = (($("#regPin") || {}).value || "").trim();
+    const pin2 = (($("#regPin2") || {}).value || "").trim();
+    const msg = $("#registerMsg");
+    const fail = (t) => { if (msg) { msg.className = "msg err"; msg.textContent = t; } };
+    if (!name) return fail("নাম লিখুন।");
+    if (!/^\d{10,14}$/.test(mobile)) return fail("সঠিক মোবাইল নম্বর দিন।");
+    if (!/^\d{4,12}$/.test(pin)) return fail("PIN ৪–১২ সংখ্যার হতে হবে।");
+    if (pin !== pin2) return fail("দুইবার লেখা PIN মিলছে না।");
+    if (Object.values(db.users || {}).some((u) => String(u.mobile) === mobile)) return fail("এই মোবাইল নম্বরে ইতিমধ্যে অ্যাকাউন্ট আছে।");
+    const id = "u_pending_" + Date.now().toString(36);
+    db.users[id] = { id, name, mobile, pin, role: "dealer", status: "pending", createdAt: new Date().toISOString() };
+    db.alerts = Array.isArray(db.alerts) ? db.alerts : [];
+    db.alerts.unshift({ id: "al_" + Date.now().toString(36), at: new Date().toISOString(), text: "নতুন Dealer আবেদন: " + name + " (" + mobile + ")", for: "admin", read: false });
+    save();
+    if (msg) { msg.className = "msg ok"; msg.textContent = "আবেদন পাঠানো হয়েছে। Admin অনুমোদনের পর লগইন করতে পারবেন।"; }
+    setTimeout(() => loginPanel("loginBox"), 1800);
+  }
+
+  function loginCloudSave() {
+    const url = (($("#loginCloudUrl") || {}).value || "").trim();
+    const key = (($("#loginCloudKey") || {}).value || "").trim();
+    const msg = $("#loginSettingsMsg");
+    if (!/^https?:\/\//.test(url) || !key) {
+      if (msg) { msg.className = "msg err"; msg.textContent = "URL ও Key দুটোই দিন।"; }
+      return;
+    }
+    localStorage.setItem("shahin_cloud_config", JSON.stringify({ url, key }));
+    if (msg) { msg.className = "msg ok"; msg.textContent = "সংরক্ষণ হয়েছে। পেজ নতুন করে লোড হচ্ছে..."; }
+    setTimeout(() => location.reload(), 900);
+  }
+
+  function startIdleWatch() {
+    ["click", "keydown", "touchstart", "mousemove"].forEach((ev) =>
+      document.addEventListener(ev, () => { V9.lastActivity = Date.now(); }, { passive: true }),
+    );
+    clearInterval(V9.idleTimer);
+    V9.idleTimer = setInterval(() => {
+      if (!current) return;
+      const mins = Number((db.session || {}).idleMinutes) || 0;
+      if (mins <= 0) return;
+      if (Date.now() - V9.lastActivity > mins * 60000) {
+        go("logout");
+        loginMessage("নিষ্ক্রিয়তার কারণে স্বয়ংক্রিয় লগআউট হয়েছে।", "warn");
+      }
+    }, 30000);
+  }
+
+  function dsrStats(id) {
+    const m = today().slice(0, 7);
+    const all = Object.entries(db.entries || {}).filter(([k]) => k.startsWith(id + "_")).map((x) => x[1]);
+    const mes = Object.entries(db.entries || {})
+      .filter(([k]) => k.startsWith(id + "_") && k.slice(k.lastIndexOf("_") + 1).startsWith(m))
+      .map((x) => x[1]);
+    const stockValue = Object.entries(db.dsrStocks[id] || {}).reduce((sum, [pid, q]) => {
+      const p = (db.products || []).find((x) => String(x.id) === String(pid));
+      return sum + num(q) * num(p && p.buy);
+    }, 0);
+    return {
+      sales: all.reduce((s, e) => s + num(e.totalSales), 0),
+      deposit: all.reduce((s, e) => s + num(e.deposit), 0),
+      due: previousDue(id, today()),
+      profit: all.reduce((s, e) => s + num(e.profit), 0),
+      monthSales: mes.reduce((s, e) => s + num(e.totalSales), 0),
+      monthDeposit: mes.reduce((s, e) => s + num(e.deposit), 0),
+      stockValue,
+    };
+  }
+
+  function metricValue(key) {
+    if (current && current.role === "dsr" && current.dsrId) {
+      const d = dsrStats(current.dsrId);
+      const dm = { monthSales: d.monthSales, monthDeposit: d.monthDeposit, monthDue: d.due, stockValue: d.stockValue, profit: d.profit, totalSales: d.sales, totalDeposit: d.deposit, totalDue: d.due, company: 0 };
+      return num(dm[key]);
+    }
+    const s = allStats(), m = monthStats();
+    const map = { monthSales: m.sales, monthDeposit: m.deposit, monthDue: m.due, stockValue: s.stock, company: s.company, profit: s.profit, totalSales: s.sales, totalDeposit: s.deposit, totalDue: s.due };
+    return num(map[key]);
+  }
+
+  function v9Banner() {
+    const list = (db.banners || []).filter((b) => b.active !== false).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    if (!list.length) return "";
+    const first = list[0];
+    const inner = first.image ? '<img src="' + first.image + '" alt="banner">' : "<span>" + esc(first.text || db.settings.bannerText || "") + "</span>";
+    return '<div class="v9-banner">' + (first.link ? '<a href="' + esc(first.link) + '" target="_blank" rel="noopener">' + inner + "</a>" : inner) + "</div>";
+  }
+
+  function dashboard() {
+    const m = monthStats();
+    const pct = db.target ? Math.min(100, (m.sales / db.target) * 100) : 0;
+    const tp = $("#targetPercent");
+    if (tp) tp.textContent = pct.toFixed(1) + "%";
+    const role = (current && current.role) || "admin";
+    const dm = window.dashMonth || today().slice(0, 7);
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date();
+      d.setDate(1);
+      d.setMonth(d.getMonth() - i);
+      months.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+    }
+    const lab = (k) => new Date(k + "-01T00:00:00").toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
+    const cards = (db.summaryCards || []).filter((c) => c.active !== false);
+    const acts = (db.quickActions || []).filter(
+      (a) => a.active !== false && (!Array.isArray(a.roles) || !a.roles.length || a.roles.includes(role)),
+    );
+    const cardsHtml = cards
+      .map((c) => '<button class="stat ' + (c.color || "c1") + '" data-go="' + esc(c.go || "reports") + '"><i>' + (c.icon || "•") + '</i><span class="k">' + esc(c.label) + "</span><strong>" + money(metricValue(c.metric)) + "</strong></button>")
+      .join("");
+    const actsHtml = acts
+      .map((a) => '<button data-go="' + esc(a.go) + '"><span>' + (a.icon || "•") + "</span>" + esc(a.label) + "</button>")
+      .join("");
+    return (
+      '<div class="page dashboard-page premium-dash">' +
+      '<div class="dash-head"><div class="dash-hello"><small>স্বাগতম</small><h2>' + esc((current && current.name) || "ড্যাশবোর্ড") + '</h2></div>' +
+      '<select id="dashMonth" class="mon-sel">' + months.map((k) => '<option value="' + k + '"' + (k === dm ? " selected" : "") + ">" + lab(k) + "</option>").join("") + "</select></div>" +
+      '<div class="cards">' + cardsHtml + "</div>" +
+      '<div class="quick-wrap"><div class="sec-title">দ্রুত কাজ</div><div class="quick">' + actsHtml + "</div></div>" +
+      v9Banner() +
+      '<div class="progress target-card"><div class="target-top"><b>মাসিক ডিলার টার্গেট</b>' +
+      '<button class="nb-btn" data-go="notebook" aria-label="ব্যক্তিগত খাতা">📒</button>' +
+      '<em class="pgp">' + pct.toFixed(0) + "%</em></div>" +
+      '<div class="pg3"><span>টার্গেট<br><b>' + money(db.target) + "</b></span><span>অর্জন<br><b>" + money(m.sales) + "</b></span><span>বাকি<br><b>" + money(Math.max(0, db.target - m.sales)) + "</b></span></div>" +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
+      "</div>"
+    );
+  }
+
+  function activeNotebook() {
+    const list = (db.notebooks || []).filter((n) => n.active !== false);
+    if (!list.length) return null;
+    return list[Math.min(V9.nbIndex, list.length - 1)] || list[0];
+  }
+
+  function notebook() {
+    const list = (db.notebooks || []).filter((n) => n.active !== false);
+    const nb = activeNotebook();
+    if (!nb)
+      return '<div class="page"><h2>ব্যক্তিগত খাতা</h2><div class="panel"><p class="muted">কোনো খাতা চালু নেই। Settings → খাতা সেটিংস থেকে খাতা তৈরি করুন।</p></div></div>';
+    const notes = (nb.notes || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const tabs = list
+      .map((n, i) => '<button class="nb-tab' + (n.id === nb.id ? " active" : "") + '" data-v9="nb-select" data-id="' + esc(n.id) + '">' + esc(n.name) + "</button>")
+      .join("");
+    const noteHtml = notes.length
+      ? notes
+          .map((n) => {
+            const files = (n.files || [])
+              .map((f) =>
+                String(f.type || "").startsWith("image/")
+                  ? '<a class="nb-file" href="' + f.data + '" target="_blank" rel="noopener"><img src="' + f.data + '" alt="' + esc(f.name) + '"></a>'
+                  : '<a class="nb-file doc" href="' + f.data + '" download="' + esc(f.name) + '">📄 ' + esc(f.name) + "</a>",
+              )
+              .join("");
+            return (
+              '<div class="nb-note"><div class="nb-note-head"><b>' + esc(n.title || "নোট") + "</b><small>" + esc(n.date || "") + "</small></div>" +
+              (n.text ? "<p>" + esc(n.text) + "</p>" : "") +
+              (files ? '<div class="nb-files">' + files + "</div>" : "") +
+              '<div class="nb-note-actions"><button class="btn small" data-v9="nb-edit" data-id="' + esc(n.id) + '">সম্পাদনা</button>' +
+              '<button class="btn small danger" data-v9="nb-del" data-id="' + esc(n.id) + '">মুছুন</button></div></div>'
+            );
+          })
+          .join("")
+      : '<p class="muted">এখনো কোনো নোট নেই।</p>';
+    const edit = V9.editNote && V9.editNote.nb === nb.id ? V9.editNote : null;
+    return (
+      '<div class="page"><div class="page-title"><h2>📒 ' + esc(nb.name) + '</h2><span class="pill">ব্যক্তিগত</span></div>' +
+      '<div class="nb-tabs">' + tabs + "</div>" +
+      '<div class="panel"><h3>' + (edit ? "নোট সম্পাদনা" : "নতুন নোট") + "</h3>" +
+      '<label>তারিখ</label><input type="date" id="nbDate" value="' + esc((edit && edit.date) || today()) + '">' +
+      '<label>শিরোনাম</label><input id="nbTitle" value="' + esc((edit && edit.title) || "") + '" placeholder="যেমন: ব্যক্তিগত আয়-ব্যয়">' +
+      '<label>বিবরণ</label><textarea id="nbText" rows="4" placeholder="লিখুন...">' + esc((edit && edit.text) || "") + "</textarea>" +
+      '<label>ছবি / ডকুমেন্ট / PDF</label><input type="file" id="nbFiles" multiple accept="image/*,application/pdf,.doc,.docx,.txt">' +
+      '<button class="btn primary wide" data-v9="nb-save">' + (edit ? "আপডেট করুন" : "সংরক্ষণ করুন") + "</button>" +
+      (edit ? '<button class="btn wide" data-v9="nb-cancel">বাতিল</button>' : "") + "</div>" +
+      '<div class="panel"><h3>নোটসমূহ (' + notes.length + ')</h3>' + noteHtml + "</div>" +
+      '<p class="muted">এই খাতা মূল ব্যবসার Stock, Sales বা Due হিসাবের সঙ্গে মিশবে না।</p></div>'
+    );
+  }
+
+  function stockTargetName(t) {
+    return t === "company" ? "Company Central Stock" : t === "dsr" ? "DSR Vehicle Stock" : "General Stock";
+  }
+
+  function applyStockAdjust(target, pid, qty, dsrId) {
+    const q = Number(qty) || 0;
+    if (target === "company") {
+      db.companyStock = db.companyStock || {};
+      db.companyStock[pid] = num(db.companyStock[pid]) + q;
+    } else if (target === "dsr" && dsrId) {
+      db.dsrStocks[dsrId] = db.dsrStocks[dsrId] || {};
+      db.dsrStocks[dsrId][pid] = num(db.dsrStocks[dsrId][pid]) + q;
+    } else {
+      const p = (db.products || []).find((x) => String(x.id) === String(pid));
+      if (p) p.generalStock = num(p.generalStock) + q;
+    }
+  }
+
+  function stock() {
+    const company = db.companyStock || {};
+    const companyRows = (db.products || [])
+      .filter((p) => !p.legacy)
+      .map((p) => '<tr><td>' + esc(p.name) + "</td><td>" + esc(p.unit) + "</td><td>" + num(company[p.id]) + "</td><td>" + money(num(company[p.id]) * num(p.buy)) + "</td></tr>")
+      .join("");
+    const log = (db.stockLog || []).slice(0, 12);
+    const logHtml = log.length
+      ? log.map((l) => '<div class="v9-log-row"><span>' + esc(l.date || "") + '</span><b>' + esc(stockTargetName(l.target)) + '</b><span>' + esc(l.product || "") + '</span><em class="' + (num(l.qty) < 0 ? "neg" : "pos") + '">' + (num(l.qty) > 0 ? "+" : "") + num(l.qty) + "</em><small>" + esc(l.desc || "") + "</small></div>").join("")
+      : '<p class="muted">এখনো কোনো ম্যানুয়াল এন্ট্রি নেই।</p>';
+    return (
+      '<div class="page"><div class="page-title"><h2>স্টক ব্যবস্থাপনা</h2><span class="pill">৩ ধরনের স্টক</span></div>' +
+      '<div class="panel"><h3>ম্যানুয়াল স্টক এন্ট্রি</h3>' +
+      '<label>স্টক ধরন</label><select id="msTarget"><option value="company">Company Central Stock</option><option value="general">General Stock</option><option value="dsr">DSR Vehicle Stock</option></select>' +
+      '<label>DSR (DSR Stock হলে)</label><select id="msDsr">' + Object.entries(db.dsrs || {}).map(([id, d]) => '<option value="' + esc(id) + '">' + esc(d.name) + "</option>").join("") + "</select>" +
+      '<label>পণ্য</label><select id="msProduct">' + (db.products || []).filter((p) => !p.legacy).map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + " (" + esc(p.unit) + ")</option>").join("") + "</select>" +
+      '<label>পরিমাণ (+ যোগ / − বিয়োগ)</label><input type="number" id="msQty" value="0">' +
+      '<label>ক্রয়মূল্য (ঐচ্ছিক)</label><input type="number" id="msCost" value="0">' +
+      '<label>তারিখ</label><input type="date" id="msDate" value="' + today() + '">' +
+      '<label>বিবরণ</label><input id="msDesc" placeholder="কারণ লিখুন">' +
+      '<button class="btn primary wide" data-v9="stock-save">এন্ট্রি সংরক্ষণ</button>' +
+      '<p class="muted">DSR Stock ও General Stock আলাদা থাকে; এন্ট্রি History-তে সংরক্ষিত হয়।</p></div>' +
+      '<div class="panel"><h3>Company Central Stock</h3><div class="table-wrap"><table><thead><tr><th>পণ্য</th><th>একক</th><th>পরিমাণ</th><th>মূল্য</th></tr></thead><tbody>' + companyRows + "</tbody></table></div></div>" +
+      '<div class="panel"><h3>সাম্প্রতিক স্টক এন্ট্রি</h3>' + logHtml + "</div>" +
+      stockLegacy() +
+      "</div>"
+    );
+  }
+
+  function users() {
+    const list = Object.values(db.users || {});
+    const pending = list.filter((u) => u.status === "pending");
+    const row = (u) =>
+      '<div class="v9-user"><div><b>' + esc(u.name || "-") + "</b><small>" + esc(u.mobile || "") + " · " + esc(u.role) + '</small></div><em class="st ' + esc(u.status || "active") + '">' + esc(u.status === "pending" ? "অপেক্ষমাণ" : u.status === "rejected" ? "বাতিল" : u.status === "inactive" ? "নিষ্ক্রিয়" : "সক্রিয়") + "</em>" +
+      (u.status === "pending"
+        ? '<div class="v9-user-actions"><button class="btn small success" data-v9="user-approve" data-id="' + esc(u.id) + '">অনুমোদন</button><button class="btn small danger" data-v9="user-reject" data-id="' + esc(u.id) + '">বাতিল</button></div>'
+        : u.role === "admin"
+          ? ""
+          : '<div class="v9-user-actions"><button class="btn small" data-v9="user-toggle" data-id="' + esc(u.id) + '">' + (u.status === "active" ? "নিষ্ক্রিয় করুন" : "সক্রিয় করুন") + "</button></div>") +
+      "</div>";
+    return (
+      '<div class="page"><div class="page-title"><h2>অ্যাকাউন্ট ও অনুমোদন</h2><span class="pill">' + list.length + " জন</span></div>" +
+      (pending.length ? '<div class="panel"><h3>অনুমোদনের অপেক্ষায় (' + pending.length + ")</h3>" + pending.map(row).join("") + "</div>" : "") +
+      '<div class="panel"><h3>নতুন Manager / DSR অ্যাকাউন্ট</h3>' +
+      '<label>নাম</label><input id="nuName" placeholder="নাম">' +
+      '<label>মোবাইল</label><input id="nuMobile" inputmode="numeric" placeholder="01XXXXXXXXX">' +
+      '<label>PIN</label><input id="nuPin" inputmode="numeric" placeholder="৪–১২ সংখ্যা">' +
+      '<label>রোল</label><select id="nuRole"><option value="manager">Manager</option><option value="dsr">DSR</option></select>' +
+      '<label>DSR (DSR রোল হলে)</label><select id="nuDsr">' + Object.entries(db.dsrs || {}).map(([id, d]) => '<option value="' + esc(id) + '">' + esc(d.name) + "</option>").join("") + "</select>" +
+      '<button class="btn primary wide" data-v9="user-add">অ্যাকাউন্ট তৈরি করুন</button></div>' +
+      '<div class="panel"><h3>সব অ্যাকাউন্ট</h3>' + list.map(row).join("") + "</div>" +
+      accountsLegacy() +
+      "</div>"
+    );
+  }
+
+  function opening() {
+    const o = db.opening || {};
+    const rows = (db.products || [])
+      .filter((p) => !p.legacy)
+      .map((p) => '<tr><td>' + esc(p.name) + "</td><td>" + esc(p.unit) + '</td><td><input type="number" class="op-in" data-op="general" data-pid="' + esc(p.id) + '" value="' + num((o.stock || {})[p.id]) + '"></td><td><input type="number" class="op-in" data-op="company" data-pid="' + esc(p.id) + '" value="' + num((db.companyStock || {})[p.id]) + '"></td></tr>')
+      .join("");
+    const dsrRows = Object.entries(db.dsrs || {})
+      .map(([id, d]) => '<div class="v9-row"><b>' + esc(d.name) + '</b><input type="number" class="op-dsr" data-id="' + esc(id) + '" value="' + num(((o.dues || {}).dsr || {})[id]) + '" placeholder="পূর্বের বকেয়া"><small>৳</small></div>')
+      .join("");
+    return (
+      '<div class="page"><div class="page-title"><h2>ওপেনিং ব্যালেন্স</h2><span class="pill">' + (o.done ? "প্রয়োগ হয়েছে" : "একবার প্রয়োগ") + '</span></div>' +
+      '<div class="notice">পুরোনো ব্যবসার প্রারম্ভিক স্টক ও বকেয়া এখানে একবার বসান। প্রয়োগের পর নতুন লেনদেন আলাদা থাকবে; একই হিসাব দুইবার যোগ হবে না।</div>' +
+      '<div class="panel"><h3>প্রারম্ভিক স্টক</h3><div class="table-wrap"><table><thead><tr><th>পণ্য</th><th>একক</th><th>General Opening</th><th>Company Opening</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      '<label>ওপেনিং তারিখ</label><input type="date" id="opDate" value="' + esc(o.date || today()) + '">' +
+      '<label>বিবরণ</label><input id="opNote" value="' + esc(o.note || "") + '" placeholder="পূর্বের স্টক/হিসাব">' +
+      '<button class="btn primary wide" data-v9="opening-apply">স্টক ওপেনিং প্রয়োগ করুন</button></div>' +
+      '<div class="panel"><h3>পূর্বের বকেয়া</h3>' +
+      '<label>কোম্পানির কাছে Dealer-এর পাওনা (৳)</label><input type="number" id="opCompanyDue" value="' + num(((o.dues || {}).company)) + '">' +
+      '<label>Dealer-এর কাছে DSR-এর পাওনা (৳)</label><input type="number" id="opDealerDue" value="' + num(db.dealerOpeningDue) + '">' +
+      dsrRows +
+      '<button class="btn primary wide" data-v9="opening-due">বকেয়া সংরক্ষণ করুন</button></div>' +
+      '<div class="panel"><h3>ওপেনিং হিস্ট্রি</h3>' +
+      ((db.stockLog || []).filter((l) => l.type === "opening").slice(0, 8).map((l) => '<div class="v9-log-row"><span>' + esc(l.date || "") + "</span><b>" + esc(stockTargetName(l.target)) + "</b><span>" + esc(l.product || "") + "</span><em class=\"pos\">+" + num(l.qty) + "</em><small>" + esc(l.desc || "") + "</small></div>").join("") || '<p class="muted">এখনো ওপেনিং প্রয়োগ হয়নি।</p>') +
+      "</div></div>"
+    );
+  }
+
+  function support() {
+    const agent = esc(db.settings.agentName || "Shahin Assistant");
+    const key = String(db.settings.aiApiKey || "").trim();
+    const mode = key ? "AI (API সংযুক্ত)" : "লোকাল নলেজ বেস (API নেই)";
+    return (
+      '<div class="page support-page"><h2>সাপোর্ট সহকারী</h2>' +
+      '<div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>' + agent + '</b><small>SHAHIN APP সহায়তা · ' + esc(mode) + '</small></div><span class="chat-live">●</span></div>' +
+      '<div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>' + agent + '</b><p>আমি ' + agent + '। স্টক, বিক্রয়, বকেয়া, খরচ, রিপোর্ট, খাতা বা অ্যাপ ব্যবহার নিয়ে প্রশ্ন করুন।</p></div></div>' +
+      '<form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form>' +
+      '<div class="chat-chips">' + ["মোট বকেয়া কত?", "স্টক মূল্য", "আজকের বিক্রয়", "রিপোর্ট কিভাবে?"].map((q) => '<button type="button" class="chip" data-ask="' + esc(q) + '">' + esc(q) + "</button>").join("") + "</div>" +
+      '<small class="chat-foot">' + (key ? "API সংযুক্ত: উত্তর AI থেকে আসছে।" : "API Key না থাকায় লোকাল নলেজ বেস থেকে উত্তর দেওয়া হচ্ছে।") + "</small></div></div>"
+    );
+  }
+
+  function wireLogin() {
+    applyBranding();
+    const pinEl = $("#loginPin"), tog = $("#pinToggle");
+    if (tog && pinEl)
+      tog.onclick = () => {
+        const show = pinEl.type === "password";
+        pinEl.type = show ? "text" : "password";
+        tog.textContent = show ? "🙈" : "👁";
+        tog.setAttribute("aria-label", show ? "PIN লুকান" : "PIN দেখুন");
+      };
+    const lb = $("#loginBtn");
+    if (lb) lb.onclick = login;
+    const r = $("#openRegister");
+    if (r) r.onclick = () => loginPanel("registerBox");
+    const h = $("#openHelp");
+    if (h) h.onclick = () => loginPanel("helpBox");
+    const s = $("#openLoginSettings");
+    if (s) s.onclick = () => {
+      const cfg = (() => { try { return JSON.parse(localStorage.getItem("shahin_cloud_config") || "{}"); } catch (e) { return {}; } })();
+      const u = $("#loginCloudUrl"), k = $("#loginCloudKey");
+      if (u && cfg.url) u.value = cfg.url;
+      if (k && cfg.key) k.value = cfg.key;
+      loginPanel("loginSettingsBox");
+    };
+    ["registerBack", "helpBack", "loginSettingsBack"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = () => loginPanel("loginBox");
+    });
+    const rb = $("#registerBtn");
+    if (rb) rb.onclick = registerAccount;
+    const cb = $("#loginCloudSave");
+    if (cb) cb.onclick = loginCloudSave;
+    const mp = $("#loginMobile"), pp = $("#loginPin");
+    if (pp) pp.addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+    if (mp) mp.addEventListener("keydown", (e) => { if (e.key === "Enter") pp && pp.focus(); });
+  }
+
+  wireLogin();
+  startIdleWatch();
+  /* ==== V9A END ==== */
   current = getAuth();
   if (current) {
     if (cloudToken) cloudRole = current.role || "";
