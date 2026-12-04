@@ -442,6 +442,7 @@
     cloudPulling = false,
     cloudWriting = false,
     cloudDirty = false,
+    cloudSyncedRevision = 0,
     cloudChangeSeq = 0,
     cloudPushTimer = null,
     cloudPollTimer = null;
@@ -485,10 +486,111 @@
     cloudCfg = { url: cleanCloudUrl(url), key: String(key || "").trim() };
     localStorage.setItem("shahin_cloud_config", JSON.stringify(cloudCfg));
   }
+
+  /* ---------- Safe multi-device merge (কোনো ডেটা হারাবে না) ---------- */
+  function recStamp(x) {
+    if (!x || typeof x !== "object") return 0;
+    const t = x.updatedAt || x.at || x.createdAt || x.date || "";
+    const v = Date.parse(t);
+    return Number.isFinite(v) ? v : 0;
+  }
+  function mergeKeyed(remoteObj, localObj, preferLocal = false) {
+    const out = { ...(remoteObj || {}) };
+    Object.entries(localObj || {}).forEach(([k, v]) => {
+      const r = out[k];
+      if (r === undefined || r === null) {
+        out[k] = v;
+        return;
+      }
+      if (r && v && typeof r === "object" && typeof v === "object" && !Array.isArray(r) && !Array.isArray(v)) {
+        out[k] = { ...r, ...v };
+        return;
+      }
+      if (preferLocal) {
+        out[k] = v;
+        return;
+      }
+      out[k] = recStamp(v) >= recStamp(r) ? v : r;
+    });
+    return out;
+  }
+  function mergeList(remoteList, localList, preferLocal = false) {
+    const out = new Map();
+    (Array.isArray(remoteList) ? remoteList : []).forEach((x, i) => {
+      const k = x && x.id != null ? String(x.id) : "r" + i;
+      out.set(k, x);
+    });
+    (Array.isArray(localList) ? localList : []).forEach((x, i) => {
+      const k = x && x.id != null ? String(x.id) : "l" + i;
+      const r = out.get(k);
+      if (r === undefined) {
+        out.set(k, x);
+        return;
+      }
+      if (r && x && typeof r === "object" && typeof x === "object") {
+        out.set(k, { ...r, ...x });
+        return;
+      }
+      out.set(k, preferLocal ? x : recStamp(x) >= recStamp(r) ? x : r);
+    });
+    return [...out.values()];
+  }
+  function payloadWeight(x) {
+    if (!x) return 0;
+    return (
+      (Array.isArray(x.products) ? x.products.length : 0) +
+      Object.keys(x.entries || {}).length * 2 +
+      Object.keys(x.users || {}).length +
+      Object.keys(x.dealers || {}).length +
+      (Array.isArray(x.expenses) ? x.expenses.length : 0) +
+      (Array.isArray(x.banners) ? x.banners.length : 0) +
+      Object.keys(x.dsrStocks || {}).length +
+      (Array.isArray(x.notebooks) ? x.notebooks.length : 0)
+    );
+  }
+  /* Cloud আর Local — দুই পাশের ডেটা একসাথে রাখা হয়; খালি Local কখনো Cloud মুছতে পারে না */
+  function mergeCloudPayload(remoteRaw, localDb) {
+    const remote = normalizeCloudData(remoteRaw);
+    const local = localDb || {};
+    const next = { ...remote, ...local };
+    next.settings = { ...(remote.settings || {}), ...(local.settings || {}) };
+    next.permissions = { ...(remote.permissions || {}), ...(local.permissions || {}) };
+    next.branding = { ...(remote.branding || {}), ...(local.branding || {}) };
+    next.opening = { ...(remote.opening || {}), ...(local.opening || {}) };
+    next.opening.stock = mergeKeyed((remote.opening || {}).stock, (local.opening || {}).stock);
+    next.opening.dsrStock = mergeKeyed((remote.opening || {}).dsrStock, (local.opening || {}).dsrStock);
+    next.entries = mergeKeyed(remote.entries, local.entries);
+    next.dsrStocks = mergeKeyed(remote.dsrStocks, local.dsrStocks);
+    next.companyStock = mergeKeyed(remote.companyStock, local.companyStock);
+    next.dealers = mergeKeyed(remote.dealers, local.dealers);
+    next.dsr = { ...(remote.dsr || {}), ...(local.dsr || {}) };
+    next.users = mergeKeyed(remote.users, local.users, true);
+    next.products = mergeList(remote.products, local.products, true);
+    next.banners = mergeList(remote.banners, local.banners, true);
+    next.notebooks = mergeList(remote.notebooks, local.notebooks, true);
+    next.stockLog = mergeList(remote.stockLog, local.stockLog);
+    next.expenses = mergeList(remote.expenses, local.expenses);
+    next.receipts = mergeList(remote.receipts, local.receipts);
+    next.companyLedger = mergeList(remote.companyLedger, local.companyLedger);
+    next.loginHistory = mergeList(remote.loginHistory, local.loginHistory);
+    next.wrongPins = mergeList(remote.wrongPins, local.wrongPins);
+    next.alerts = mergeList(remote.alerts, local.alerts);
+    if (Array.isArray(local.quickActions) && local.quickActions.length) next.quickActions = local.quickActions;
+    if (Array.isArray(local.summaryCards) && local.summaryCards.length) next.summaryCards = local.summaryCards;
+    return normalizeCloudData(next);
+  }
   function cloudStartPolling() {
     clearInterval(cloudPollTimer);
     if (!cloudToken) return;
     cloudPollTimer = setInterval(() => cloudPull(false), 2500);
+    if (!cloudStartPolling.hooked) {
+      cloudStartPolling.hooked = true;
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) cloudPull(false);
+      });
+      window.addEventListener("online", () => cloudPull(false));
+      window.addEventListener("focus", () => cloudPull(false));
+    }
   }
   async function cloudPull(force = false) {
     if (!cloudToken || cloudPulling || cloudWriting || document.hidden) return;
@@ -506,6 +608,7 @@
         db = normalizeCloudData(d.payload);
         localStorage.setItem(KEY, JSON.stringify(db));
         cloudRevision = Number(d.revision);
+        cloudSyncedRevision = cloudRevision;
         cloudUpdatedAt = d.updated_at || "";
         cloudDirty = false;
         if (current) render();
@@ -527,11 +630,25 @@
     cloudWriting = true;
     const seq = cloudChangeSeq;
     try {
+      /* অন্য ডিভাইস নতুন কিছু লিখে থাকলে আগে merge — কখনো এক ডিভাইসের ডেটা হারাবে না */
+      if (cloudRevision > cloudSyncedRevision) {
+        try {
+          const remote = await cloudRpc("shahin_cloud_read", { p_token: cloudToken });
+          if (remote && remote.payload) {
+            db = mergeCloudPayload(remote.payload, db);
+            localStorage.setItem(KEY, JSON.stringify(db));
+            cloudRevision = Number(remote.revision || cloudRevision);
+          }
+        } catch (e) {
+          console.warn("Cloud merge before write:", e.message);
+        }
+      }
       const d = await cloudRpc("shahin_cloud_write", {
         p_token: cloudToken,
         p_payload: db,
       });
       cloudRevision = Number(d?.revision || cloudRevision);
+      cloudSyncedRevision = cloudRevision;
       cloudUpdatedAt = d?.updated_at || cloudUpdatedAt;
       if (seq === cloudChangeSeq) cloudDirty = false;
       const el = $("#cloudStatus");
@@ -551,7 +668,7 @@
     }
   }
   function scheduleCloudPush() {
-    if (!cloudToken) return;
+    if (!cloudToken || cloudSyncedRevision <= 0) return;
     cloudDirty = true;
     cloudChangeSeq++;
     clearTimeout(cloudPushTimer);
