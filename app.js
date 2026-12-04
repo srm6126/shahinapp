@@ -567,7 +567,20 @@
     next.users = mergeKeyed(remote.users, local.users, true);
     next.products = mergeList(remote.products, local.products, true);
     next.banners = mergeList(remote.banners, local.banners, true);
-    next.notebooks = mergeList(remote.notebooks, local.notebooks, true);
+    /* খাতা/নোটবুক: Local-এ খাতা থাকলে সেটাই থাকবে, নাহলে Cloud-এর খাতা */
+    if (Array.isArray(local.notebooks) && local.notebooks.length) next.notebooks = local.notebooks;
+    else next.notebooks = remote.notebooks || [];
+    /* অজানা/নতুন key: Local খালি হলে Cloud-এর মান রাখো — কোনো ডেটা হারাবে না */
+    Object.keys(remote || {}).forEach((k) => {
+      const rv = remote[k];
+      const lv = next[k];
+      const localEmpty =
+        lv === undefined ||
+        lv === null ||
+        (Array.isArray(lv) && lv.length === 0) ||
+        (typeof lv === "object" && !Array.isArray(lv) && Object.keys(lv).length === 0);
+      if (localEmpty && rv !== undefined && rv !== null) next[k] = rv;
+    });
     next.stockLog = mergeList(remote.stockLog, local.stockLog);
     next.expenses = mergeList(remote.expenses, local.expenses);
     next.receipts = mergeList(remote.receipts, local.receipts);
@@ -3363,7 +3376,7 @@
     }
   }
 
-  function registerAccount() {
+  async function registerAccount() {
     const name = (($("#regName") || {}).value || "").trim();
     const mobile = (($("#regMobile") || {}).value || "").trim();
     const pin = (($("#regPin") || {}).value || "").trim();
@@ -3375,6 +3388,16 @@
     if (!/^\d{4,12}$/.test(pin)) return fail("PIN ৪–১২ সংখ্যার হতে হবে।");
     if (pin !== pin2) return fail("দুইবার লেখা PIN মিলছে না।");
     if (Object.values(db.users || {}).some((u) => String(u.mobile) === mobile)) return fail("এই মোবাইল নম্বরে ইতিমধ্যে অ্যাকাউন্ট আছে।");
+    /* আবেদনটি Cloud-এ Pending হিসেবে জমা হয়, যাতে Admin অন্য ডিভাইসেও দেখতে পান */
+    if (cloudCfg.url && cloudCfg.key) {
+      try {
+        await cloudRpc("shahin_cloud_register", { p_name: name, p_mobile: mobile, p_pin: pin });
+      } catch (e) {
+        const m = String((e && e.message) || "");
+        if (/already exists/i.test(m)) return fail("এই মোবাইল নম্বরে ইতিমধ্যে অ্যাকাউন্ট আছে।");
+        console.warn("Cloud register:", m);
+      }
+    }
     const id = "u_pending_" + Date.now().toString(36);
     db.users[id] = { id, name, mobile, pin, role: "dealer", status: "pending", createdAt: new Date().toISOString() };
     db.alerts = Array.isArray(db.alerts) ? db.alerts : [];
