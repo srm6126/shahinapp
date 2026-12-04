@@ -1807,7 +1807,6 @@
   }
   function bannerHtml() {
     const s = db.settings || {};
-    if (s.bannerEnabled === false) return "";
     const list = bannerList();
     if (!list.length)
       return `<div class="banner dash-banner">${esc(s.bannerText || "SHAHIN APP")}<br><small>Smart Business Solution</small></div>`;
