@@ -142,3 +142,132 @@ begin
 end $$;
 revoke all on function public.shahin_cloud_login_pin(text) from public;
 grant execute on function public.shahin_cloud_login_pin(text) to anon, authenticated;
+
+-- ============================================================
+-- v10: মোবাইল + PIN দিয়ে Cloud Account Login (Admin ও Dealer)
+-- নতুন ডিভাইসে Cloud-এর Account দিয়েই লগইন হয়, তাই Local ডেটা খালি থাকলেও সব দেখা যায়।
+-- Admin PIN বদলালে pin_hash-ও নিজে থেকে আপডেট হয় (পুরোনো hash সমস্যা আর হবে না)।
+-- ============================================================
+create or replace function public.shahin_cloud_login_account(p_mobile text, p_pin text)
+returns jsonb language plpgsql security definer set search_path=public,extensions as $$
+declare
+  v_token text;
+  v_role text;
+  v_status text;
+  v_name text;
+  v_rev bigint;
+  v_payload jsonb;
+  v_mobile text := regexp_replace(coalesce(p_mobile,''),'[^0-9]','','g');
+  v_rec jsonb;
+begin
+  if v_mobile = '' or p_pin is null then
+    raise exception 'Mobile number and PIN required';
+  end if;
+
+  select payload, revision into v_payload, v_rev from public.shahin_cloud_state where id=1;
+  if v_payload is null then raise exception 'Cloud not initialized'; end if;
+
+  -- ১) payload.users থেকে মোবাইল + PIN মিলিয়ে অ্যাকাউন্ট খোঁজা
+  select d.value into v_rec
+    from jsonb_each(coalesce(v_payload->'users','{}'::jsonb)) d
+   where regexp_replace(coalesce(d.value->>'mobile',''),'[^0-9]','','g') = v_mobile
+     and coalesce(d.value->>'pin','') = p_pin
+   limit 1;
+
+  if v_rec is not null then
+    v_role := coalesce(v_rec->>'role','dealer');
+    v_status := coalesce(v_rec->>'status','active');
+    v_name := coalesce(v_rec->>'name','');
+    if v_role not in ('admin','dealer') then
+      raise exception 'Only Admin and Dealer accounts can log in';
+    end if;
+    if v_status = 'pending' then raise exception 'ACCOUNT_PENDING'; end if;
+    if v_status in ('inactive','rejected') then raise exception 'ACCOUNT_INACTIVE'; end if;
+  end if;
+
+  -- ২) Admin: payload.adminMobile + adminPin (অথবা পুরোনো pin_hash)
+  if v_role is null then
+    if regexp_replace(coalesce(v_payload->>'adminMobile',''),'[^0-9]','','g') = v_mobile then
+      if coalesce(v_payload->>'adminPin','') = p_pin then
+        v_role := 'admin';
+      else
+        select (pin_hash = crypt(p_pin, pin_hash)) into v_role
+          from public.shahin_cloud_admin where id=1;
+        if coalesce(v_role,'') <> '' and v_role is not null then
+          v_role := 'admin';
+        else
+          v_role := null;
+        end if;
+      end if;
+    end if;
+  end if;
+
+  if v_role is null then raise exception 'Mobile or PIN incorrect'; end if;
+
+  -- ৩) Admin PIN বদলে থাকলে hash ঠিক করে দেওয়া (নিরাপদে)
+  if v_role = 'admin' and coalesce(v_payload->>'adminPin','') <> '' then
+    if exists(select 1 from public.shahin_cloud_admin where id=1) then
+      update public.shahin_cloud_admin
+         set pin_hash = crypt(v_payload->>'adminPin', gen_salt('bf'))
+       where id=1 and pin_hash <> crypt(v_payload->>'adminPin', pin_hash);
+    else
+      insert into public.shahin_cloud_admin(id,pin_hash)
+      values(1, crypt(v_payload->>'adminPin', gen_salt('bf')));
+    end if;
+  end if;
+
+  v_token := encode(gen_random_bytes(32),'hex');
+  insert into public.shahin_cloud_sessions(token_hash,role,expires_at)
+  values(encode(digest(v_token,'sha256'),'hex'),v_role,now()+interval '30 days');
+
+  return jsonb_build_object('token',v_token,'role',v_role,'revision',coalesce(v_rev,0),'name',coalesce(v_name,''),'mobile',v_mobile);
+end $$;
+revoke all on function public.shahin_cloud_login_account(text,text) from public;
+grant execute on function public.shahin_cloud_login_account(text,text) to anon, authenticated;
+
+-- ============================================================
+-- v10: নতুন Dealer Registration সরাসরি Cloud-এ Pending হিসেবে জমা হয়
+-- ফলে Admin অন্য ডিভাইসে লগইন করলেও আবেদনটি দেখতে পায়।
+-- ============================================================
+create or replace function public.shahin_cloud_register(p_name text, p_mobile text, p_pin text)
+returns jsonb language plpgsql security definer set search_path=public,extensions as $$
+declare
+  v_payload jsonb;
+  v_rev bigint;
+  v_mobile text := regexp_replace(coalesce(p_mobile,''),'[^0-9]','','g');
+  v_id text;
+begin
+  if v_mobile = '' then raise exception 'Mobile number required'; end if;
+  if p_pin !~ '^[0-9]{4,12}$' then raise exception 'PIN must be 4-12 digits'; end if;
+
+  select payload, revision into v_payload, v_rev from public.shahin_cloud_state where id=1 for update;
+  if v_payload is null then raise exception 'Cloud not initialized'; end if;
+
+  if exists(
+    select 1 from jsonb_each(coalesce(v_payload->'users','{}'::jsonb)) d
+     where regexp_replace(coalesce(d.value->>'mobile',''),'[^0-9]','','g') = v_mobile
+  ) then
+    raise exception 'Account already exists for this mobile';
+  end if;
+
+  v_id := 'u_pending_' || substr(md5(random()::text || clock_timestamp()::text),1,10);
+  v_payload := jsonb_set(
+    v_payload,
+    array['users', v_id],
+    jsonb_build_object(
+      'id', v_id, 'name', coalesce(p_name,''), 'mobile', v_mobile, 'pin', p_pin,
+      'role','dealer', 'status','pending', 'createdAt', to_jsonb(now())
+    ),
+    true
+  );
+
+  update public.shahin_cloud_state
+     set payload = v_payload, revision = revision + 1, updated_at = now()
+   where id = 1
+   returning revision into v_rev;
+
+  return jsonb_build_object('ok',true,'id',v_id,'revision',v_rev);
+end $$;
+revoke all on function public.shahin_cloud_register(text,text,text) from public;
+grant execute on function public.shahin_cloud_register(text,text,text) to anon, authenticated;
+
