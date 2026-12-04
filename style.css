@@ -2840,3 +2840,70 @@ img.hdr-logo, #hdrLogo, .topbar .brand img {
   .v9-mark { width: 68px; height: 68px; margin-bottom: 6px; }
   .v9-mark img, #loginLogo { width: 56px !important; height: 56px !important; }
 }
+
+/* ================= V11 LOGIN / SPLASH PREMIUM ================= */
+.login-screen.v9-login.v11-login{
+  position:fixed; inset:0; width:100%; height:100%; min-height:100dvh;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start !important;
+  gap:8px; overflow-y:auto; overflow-x:hidden;
+  padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  box-sizing:border-box; -webkit-overflow-scrolling:touch;
+  background:linear-gradient(158deg,#03132f 0%,#062a63 30%,#0b46b8 56%,#1a6cf5 78%,#5aa0ff 100%) !important;
+}
+.v11-login .v11-card{margin-top:auto !important}
+.v11-login .login-foot{margin-bottom:auto !important;color:#d5e4ff !important;font-size:11.5px;text-align:center}
+.v11-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.v11-blob{position:absolute;border-radius:50%;opacity:.55}
+.v11-blob.b1{width:230px;height:230px;top:-70px;right:-60px;background:radial-gradient(circle at 30% 30%,#8ec5ff,#2f6fe0 60%,transparent 72%);animation:v11float 9s ease-in-out infinite}
+.v11-blob.b2{width:190px;height:190px;bottom:36px;left:-70px;background:radial-gradient(circle at 40% 40%,#7ce0ff,#1e56c8 60%,transparent 72%);animation:v11float 11s ease-in-out infinite reverse}
+@keyframes v11float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,16px,0)}}
+.v11-grid{position:absolute;inset:0;opacity:.16;
+  background-image:linear-gradient(rgba(255,255,255,.28) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.28) 1px,transparent 1px);
+  background-size:34px 34px;
+  -webkit-mask-image:radial-gradient(circle at 50% 16%,#000 0%,transparent 62%);
+  mask-image:radial-gradient(circle at 50% 16%,#000 0%,transparent 62%)}
+.v11-wave{position:absolute;left:0;right:0;bottom:-2px;width:100%;height:190px;display:block}
+.v11-wave .w1{fill:rgba(255,255,255,.12)}
+.v11-wave .w2{fill:rgba(255,255,255,.20)}
+.v11-card{position:relative;z-index:1;width:min(430px,100%);max-width:100%;
+  background:#fff;border-radius:28px;padding:22px 18px 16px;box-sizing:border-box;
+  box-shadow:0 26px 60px rgba(2,16,44,.42)}
+.v11-login .v11-mark{width:98px;height:98px;border-radius:30px;margin:0 auto 10px;background:#fff;
+  border:1px solid #e6eefc;box-shadow:0 14px 30px rgba(6,40,102,.22);display:grid;place-items:center;overflow:hidden}
+.v11-login .v11-mark img,.v11-login #loginLogo{width:86px !important;height:86px !important;max-width:86px !important;max-height:86px !important;object-fit:contain !important;border-radius:24px}
+.v11-login #loginAppName{font-size:26px;font-weight:800;letter-spacing:.6px;color:#0a2a6b;text-align:center;margin:2px 0 0}
+.v11-login #loginTagline{font-size:12.5px;color:#5e7195;text-align:center;margin:3px 0 0}
+.v11-welcome{margin:13px 0 2px;text-align:center}
+.v11-welcome b{display:block;font-size:19px;color:#0b3fa8}
+.v11-welcome span{display:block;font-size:12.5px;color:#6b7f9c;margin-top:3px;line-height:1.45}
+.v11-login .v11-input{height:54px;border-radius:16px;border:1.5px solid #dbe6fb;background:#f6f9ff;padding:0 12px;gap:10px}
+.v11-login .v11-input .ico{display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px;color:#2f6fd0}
+.v11-login .v11-input .ico svg{width:19px;height:19px;display:block}
+.v11-login .v11-input input{font-size:15.5px;min-width:0}
+.v11-login .pin-toggle{width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:#e9f1ff;color:#0b46c9;font-size:15px;display:grid;place-items:center;padding:0;border:0}
+.v11-login .v11-login-btn{position:relative;height:54px;border-radius:16px;font-size:16.5px;font-weight:800;letter-spacing:.4px;margin-top:16px;
+  background:linear-gradient(120deg,#2f7bf6,#0b3fa8 62%,#0a2a6b) !important;box-shadow:0 14px 28px rgba(13,63,168,.4)}
+.v11-btn-spin{display:none;width:18px;height:18px;margin-left:9px;vertical-align:-3px;border-radius:50%;
+  border:2.4px solid rgba(255,255,255,.45);border-top-color:#fff;animation:v11spin .8s linear infinite}
+#loginBtn:disabled .v11-btn-spin{display:inline-block}
+@keyframes v11spin{to{transform:rotate(360deg)}}
+.v11-login .v11-links{margin-top:12px;gap:8px}
+.v11-login .v11-links .linkbtn{font-size:11px;padding:10px 4px;border-radius:13px;background:#eef4ff;color:#0b46c9;
+  border:1px solid #dbe7fb;line-height:1.3;white-space:normal;min-height:44px}
+.v11-login #loginMsg{font-size:12.5px;line-height:1.5;text-align:center;min-height:16px;margin-top:10px}
+.v11-login #loginMsg.err{color:#c0392b}
+.v11-login #loginMsg.warn{color:#b26b00}
+.boot-screen.v11-boot{gap:8px;padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));
+  background:linear-gradient(160deg,#03132f 0%,#062a63 34%,#0b46b8 66%,#2f7bf6 100%) !important}
+.v11-boot-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 26%,rgba(120,190,255,.45),transparent 60%)}
+.v11-boot .v11-boot-ring{width:150px;height:150px;margin-bottom:4px}
+.v11-spinner{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.28);border-top-color:#fff;
+  animation:v11spin .85s linear infinite;margin:8px 0 2px}
+.v11-boot .boot-text{font-size:14.5px;font-weight:700}
+@media (max-width:360px){
+  .v11-login .v11-card{padding:18px 13px 14px;border-radius:24px}
+  .v11-login .v11-mark{width:84px;height:84px}
+  .v11-login .v11-mark img,.v11-login #loginLogo{width:74px !important;height:74px !important}
+  .v11-login #loginAppName{font-size:23px}
+  .v11-welcome b{font-size:17px}
+}
