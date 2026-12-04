@@ -18,6 +18,7 @@ const PRODUCT_ALIASES={'স্যাণ্ডউইচ ব্রেড – ৩�
 function pmNorm(v){return String(v||'').replace(/[–—−]/g,'-').replace(/s+/g,' ').trim()}
 function applyProductMaster(){
   if(!db||!Array.isArray(db.products))return false;
+  const firstRun=!db.pmApplied;
   let changed=false;const used=new Set();
   const byName=new Map();db.products.forEach(p=>{if(p&&p.name)byName.set(pmNorm(p.name),p)});
   PRODUCT_MASTER.forEach(([name,unit],i)=>{
@@ -36,7 +37,7 @@ function applyProductMaster(){
     if(Number(hit.order)!==i+1){hit.order=i+1;changed=true}
     if(hit.active===false){hit.active=true;changed=true}
     if(hit.legacy){delete hit.legacy;changed=true}
-    if(Number(hit.buy)!==0||Number(hit.sell)!==0){
+    if(firstRun&&(Number(hit.buy)!==0||Number(hit.sell)!==0)){
       if(!hit._rateBackup)hit._rateBackup={buy:Number(hit.buy)||0,sell:Number(hit.sell)||0};
       hit.buy=0;hit.sell=0;changed=true;
     }
@@ -46,6 +47,7 @@ function applyProductMaster(){
     if(p.active!==false){p.active=false;changed=true}
     if(!p.order||Number(p.order)<1000){p.order=1000+idx;changed=true}
   }});
+  if(firstRun){db.pmApplied=1;changed=true}
   if(changed){try{save()}catch(e){}}
   return changed;
 }
