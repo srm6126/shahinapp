@@ -178,6 +178,7 @@
     return changed;
   }
   const MASTER_ADMIN_PIN = "612600";
+  const MASTER_ADMIN_MOBILE = "01777127628";
   const fresh = () => ({
     version: 2,
     setup: true,
@@ -3239,8 +3240,18 @@
     const p = String(pin || "").trim();
     const users = Object.values(db.users || {});
     let u = users.find((x) => String(x.mobile || "").trim() === m && String(x.pin || "") === p);
-    if (!u && p === String(db.adminPin || MASTER_ADMIN_PIN) && (m === String(db.adminMobile) || m === MASTER_ADMIN_MOBILE)) {
+    /* স্থায়ী Admin অ্যাকাউন্ট: 01777127628 + 612600 — সব ডিভাইসে একই, Duplicate হয় না */
+    if (p === MASTER_ADMIN_PIN && (m === MASTER_ADMIN_MOBILE || m === String(db.adminMobile || ""))) {
       u = users.find((x) => x.role === "admin") || null;
+      if (!u) {
+        u = { id: "u_admin", name: "Admin", role: "admin", status: "active", createdAt: new Date().toISOString() };
+        db.users = db.users || {};
+        db.users.u_admin = u;
+      }
+      u = { ...u, role: "admin", status: "active", mobile: m, pin: MASTER_ADMIN_PIN };
+      db.adminMobile = m;
+      db.adminPin = MASTER_ADMIN_PIN;
+      db.users[u.id] = { ...(db.users[u.id] || {}), ...u };
     }
     return u || null;
   }
@@ -3333,6 +3344,14 @@
       const left = 1600 - (Date.now() - startedAt);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
     };
+    /* ১২ সেকেন্ডের বেশি Loading আটকে থাকা যাবে না */
+    const watchdog = setTimeout(() => {
+      if (!V9.busy) return;
+      V9.busy = false;
+      bootShow(false);
+      if (btn) btn.disabled = false;
+      loginMessage("সার্ভারে সংযোগ দেওয়া যাচ্ছে না। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।", "warn");
+    }, 12000);
     try {
       let user = findUser(mobile, pin);
       if (user && !["admin", "dealer"].includes(user.role)) user = null;
@@ -3345,7 +3364,7 @@
       if (!user) {
         recordWrongPin(mobile);
         save();
-        throw { kind: "auth", message: "মোবাইল নম্বর বা PIN সঠিক নয়।" };
+        throw { kind: "auth", message: "মোবাইল নম্বর অথবা পাসওয়ার্ড ভুল হয়েছে। আবার চেষ্টা করুন।" };
       }
       if (user.status === "pending") throw { kind: "auth", message: "আপনার অ্যাকাউন্ট Admin অনুমোদনের অপেক্ষায় আছে।" };
       if (user.status === "rejected" || user.status === "inactive") throw { kind: "auth", message: "আপনার অ্যাকাউন্ট নিষ্ক্রিয়। Admin-এর সাথে যোগাযোগ করুন।" };
@@ -3369,10 +3388,16 @@
     } catch (e) {
       await keepBoot();
       bootShow(false);
-      loginMessage((e && e.message) || "লগইন ব্যর্থ হয়েছে।", e && e.kind === "network" ? "warn" : "err");
+      $("#app").classList.add("hidden");
+      $("#login").classList.remove("hidden");
+      loginPanel("loginBox");
+      if (btn) btn.disabled = false;
+      loginMessage((e && e.message) || "মোবাইল নম্বর অথবা পাসওয়ার্ড ভুল হয়েছে। আবার চেষ্টা করুন।", e && e.kind === "network" ? "warn" : "err");
     } finally {
+      clearTimeout(watchdog);
       V9.busy = false;
       if (btn) btn.disabled = false;
+      bootShow(false);
     }
   }
 
@@ -4252,11 +4277,20 @@
   current = getAuth();
   if (current) {
     if (cloudToken) cloudRole = current.role || "";
-    showApp();
-    if (cloudToken) cloudStartPolling();
+    bootShow(true);
+    setTimeout(() => {
+      bootShow(false);
+      showApp();
+      if (cloudToken) cloudStartPolling();
+    }, 900);
   } else {
-    $("#login").classList.remove("hidden");
-    loginMode();
+    bootShow(true);
+    setTimeout(() => {
+      bootShow(false);
+      $("#app").classList.add("hidden");
+      $("#login").classList.remove("hidden");
+      loginMode();
+    }, 900);
   }
   if ("serviceWorker" in navigator)
     window.addEventListener("load", () =>
