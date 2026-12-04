@@ -216,6 +216,54 @@
     companyReceivable: 0,
     companyLedger: [],
     banners: [],
+    branding: {
+      logo: "",
+      loginLogo: "",
+      dashLogo: "",
+      loadingLogo: "",
+      primary: "#0756d9",
+      secondary: "#0b3fa8",
+      bg: "#f4f7ff",
+    },
+    adminMobile: "01700000000",
+    users: {},
+    quickActions: [
+      { id: "qa_dsr", label: "DSR হিসাব", icon: "♟", go: "dsr", active: true, roles: ["admin", "dealer", "manager"] },
+      { id: "qa_products", label: "পণ্য", icon: "▦", go: "products", active: true, roles: ["admin", "dealer", "manager"] },
+      { id: "qa_stock", label: "স্টক", icon: "▤", go: "stock", active: true, roles: ["admin", "dealer", "manager"] },
+      { id: "qa_accounts", label: "অ্যাকাউন্ট", icon: "♙", go: "accounts", active: true, roles: ["admin", "dealer", "manager"] },
+      { id: "qa_intake", label: "মাল গ্রহণ", icon: "📥", go: "intake", active: true, roles: ["admin", "dealer"] },
+      { id: "qa_dist", label: "DSR-কে মাল", icon: "🚚", go: "distribution", active: true, roles: ["admin", "dealer"] },
+      { id: "qa_reports", label: "রিপোর্ট", icon: "📊", go: "reports", active: true, roles: ["admin", "dealer", "manager", "dsr"] },
+      { id: "qa_notebook", label: "খাতা", icon: "📒", go: "notebook", active: true, roles: ["admin", "dealer", "manager"] },
+    ],
+    summaryCards: [
+      { id: "sc_sales", label: "মাসিক বিক্রয়", icon: "📈", metric: "monthSales", go: "reports", color: "c1", active: true },
+      { id: "sc_deposit", label: "নগদ জমা", icon: "💵", metric: "monthDeposit", go: "reports", color: "c2", active: true },
+      { id: "sc_due", label: "মোট বকেয়া", icon: "↩", metric: "monthDue", go: "reports", color: "c3", active: true },
+      { id: "sc_stock", label: "স্টক মূল্য", icon: "📦", metric: "stockValue", go: "stock", color: "c4", active: true },
+      { id: "sc_company", label: "কোম্পানির পাওনা", icon: "🏢", metric: "company", go: "accounts", color: "c5", active: true },
+      { id: "sc_profit", label: "মোট লাভ", icon: "💰", metric: "profit", go: "reports", color: "c6", active: true },
+    ],
+    notebooks: [{ id: "nb_default", name: "ব্যক্তিগত খাতা", active: true, notes: [] }],
+    opening: {
+      done: false,
+      date: "",
+      stock: {},
+      dsrStock: {},
+      dues: { company: 0, dealer: 0, dsr: {} },
+      note: "",
+    },
+    stockLog: [],
+    rolePerms: {
+      dealer: { dashboard: true, dsr: true, products: true, stock: true, accounts: true, intake: true, distribution: true, reports: true, expenses: true, notebook: true, edit: true },
+      manager: { dashboard: true, dsr: true, products: true, stock: true, accounts: true, intake: false, distribution: false, reports: true, expenses: true, notebook: true, edit: true },
+      dsr: { dashboard: true, dsr: true, products: false, stock: true, accounts: false, intake: false, distribution: false, reports: true, expenses: true, notebook: true, edit: true },
+    },
+    loginHistory: [],
+    wrongPins: [],
+    alerts: [],
+    session: { idleMinutes: 30 },
     settings: {
       reportTitle: "DSR Daily Statement",
       reportSubtitle: "",
@@ -231,6 +279,8 @@
       aiNote: "স্থানীয় হিসাবভিত্তিক সহায়তা",
       currency: "৳",
       theme: "blue",
+      businessName: "",
+      reportFooter: "",
     },
   });
   let db = fresh(),
@@ -284,6 +334,7 @@
     }
   } catch {}
   applyProductMaster();
+  v9Defaults();
   const LOCAL_MIGRATION_KEY = "shahin_precloud_admin_snapshot_v1";
   function migrationSnapshot() {
     try {
@@ -698,7 +749,7 @@
     page = p;
     render();
   }
-  async function login() {
+  async function loginLegacy() {
     const pin = $("#loginPin").value.trim(),
       msg = $("#loginMsg");
     if (!/^\d{6,12}$/.test(pin)) {
@@ -941,7 +992,7 @@
       due: latestDue((d) => d.startsWith(m)),
     };
   }
-  function dashboard() {
+  function dashboardLegacy() {
     const s = allStats(),
       m = monthStats(),
       dm = window.dashMonth || today().slice(0, 7),
@@ -1028,7 +1079,7 @@
       num(v) > 0 ? money(v) : '<span class="rate-unset">রেট বসান</span>';
     return `<div class="page"><div class="page-title"><h2>পণ্য ব্যবস্থাপনা</h2><button class="btn success" id="newProduct">+ নতুন পণ্য</button></div><div class="panel"><input id="productSearch" placeholder="পণ্যের নাম খুঁজুন..."></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>ক্রয়মূল্য</th><th>বিক্রয়মূল্য</th><th>লাভ</th><th>General Stock</th><th>অ্যাকশন</th></tr></thead><tbody>${master.map((p, i) => `<tr><td>${i + 1}</td><td class="name">${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${rc(p.buy)}</td><td>${rc(p.sell)}</td><td>${num(p.buy) > 0 || num(p.sell) > 0 ? money(num(p.sell) - num(p.buy)) : '<span class="rate-unset">—</span>'}</td><td>${num(p.generalStock)}</td><td><button class="btn" data-editprod="${p.id}">✎</button> <button class="btn danger" data-delprod="${p.id}">×</button></td></tr>`).join("")}</tbody></table></div><div class="notice">মোট পণ্য: ${master.length} টি · একক: পাতা / পিস · প্রতিটি পণ্যের ক্রয় ও বিক্রয় রেট ✎ থেকে বসান</div>${legacy.length ? `<details class="legacy-box"><summary>পুরোনো পণ্য (${legacy.length}) — ডেটা ও লেনদেন সংরক্ষিত</summary><div class="table-wrap"><table><thead><tr><th>নাম</th><th>একক</th><th>স্টক</th><th>অ্যাকশন</th></tr></thead><tbody>${legacy.map((p) => `<tr><td class="name">${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${num(p.generalStock)}</td><td><button class="btn" data-editprod="${p.id}">✎</button></td></tr>`).join("")}</tbody></table></div></details>` : ""}</div>`;
   }
-  function stock() {
+  function stockLegacy() {
     const dsrIds = Object.keys(db.dsrs),
       list =
         stockTab === "general"
@@ -1039,7 +1090,7 @@
             }));
     return `<div class="page"><h2>স্টক</h2><div class="stock-tabs"><button class="${stockTab === "general" ? "selected" : ""}" data-stocktab="general">General Stock</button><button class="${stockTab === "dsr" ? "selected" : ""}" data-stocktab="dsr">DSR Stock</button></div>${stockTab === "dsr" ? `<div class="field"><label>DSR নির্বাচন</label><select id="stockDsr">${dsrIds.length ? dsrIds.map((id) => `<option value="${id}" ${id === (window.stockDsr || dsrIds[0]) ? "selected" : ""}>${esc(db.dsrs[id].name)}</option>`).join("") : '<option value="">Account থেকে DSR তৈরি করুন</option>'}</select></div>` : ""}<div class="cards"><div class="stat">মোট পণ্য<strong>${db.products.length}</strong></div><div class="stat">স্টক মূল্য<strong>${money(list.reduce((s, x) => s + x.qty * num(x.p.buy), 0))}</strong></div></div><div class="toolbar"><button class="btn success" data-go="intake">চালান / মাল গ্রহণ</button><button class="btn primary" data-go="distribution">DSR-কে মাল প্রদান</button></div><div class="table-wrap"><table><thead><tr><th>#</th><th>পণ্যের নাম</th><th>একক</th><th>পরিমাণ</th><th>ক্রয়মূল্য</th><th>মোট মূল্য</th></tr></thead><tbody>${list.map((x, i) => `<tr><td>${i + 1}</td><td class="name">${esc(x.p.name)}</td><td>${esc(x.p.unit)}</td><td>${x.qty}</td><td>${money(x.p.buy)}</td><td>${money(x.qty * x.p.buy)}</td></tr>`).join("")}</tbody></table></div><div class="notice">অবিক্রীত ফেরত মাল সংশ্লিষ্ট DSR Stock-এই থাকবে; General Stock-এ স্বয়ংক্রিয়ভাবে ফেরত যাবে না।</div></div>`;
   }
-  function accounts() {
+  function accountsLegacy() {
     if (current?.role !== "admin")
       return `<div class="page"><h2>অ্যাকাউন্ট তালিকা</h2><div class="panel"><b>Dealer</b>${
         Object.values(db.dealers || {})
@@ -1105,7 +1156,7 @@
       return '<div class="page"><div class="notice">শুধু Admin Settings ব্যবহার করতে পারবেন।</div></div>';
     return `<div class="page"><div class="page-title"><h2>সেটিংস</h2><span class="pill">Admin Control</span></div><div class="settings-layout"><div class="settings-menu">${settingNames.map((n, i) => `<button class="setting-item ${window.settingIndex === i ? "active" : ""}" data-setting="${i}">${i + 1}. ${n} <span>›</span></button>`).join("")}</div><div class="panel" id="settingDetail">${settingDetail(window.settingIndex ?? 0)}</div></div></div>`;
   }
-  function settingDetail(i) {
+  function settingDetailLegacy(i) {
     const s = db.settings;
     let html = "";
     switch (i) {
@@ -1550,7 +1601,7 @@
     const s = monthStats();
     return `<div class="page"><h2>মাসিক Dealer Target</h2><div class="panel"><label>মাসিক টার্গেট (৳)</label><input type="number" id="targetInput" value="${num(db.target)}"><button class="btn primary" id="saveTarget">সংরক্ষণ</button><p>অর্জন: ${money(s.sales)} · বাকি: ${money(Math.max(0, db.target - s.sales))}</p></div></div>`;
   }
-  function support() {
+  function supportLegacy() {
     const agent = esc(db.settings.agentName || "Shahin Assistant");
     return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div></div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখানো হয়।</small></div></div>`;
   }
@@ -1773,7 +1824,7 @@
       }
     });
   }
-  async function aiAsk(question) {
+  async function aiAskLegacy(question) {
     const s = db.settings || {};
     const key = String(s.aiApiKey || "").trim();
     if (!key) return null;
