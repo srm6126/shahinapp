@@ -233,7 +233,7 @@
       { id: "qa_products", label: "পণ্য", icon: "▦", go: "products", active: true, roles: ["admin", "dealer", "manager"] },
       { id: "qa_stock", label: "স্টক", icon: "▤", go: "stock", active: true, roles: ["admin", "dealer", "manager"] },
       { id: "qa_accounts", label: "অ্যাকাউন্ট", icon: "♙", go: "accounts", active: true, roles: ["admin", "dealer", "manager"] },
-      { id: "qa_intake", label: "মাল গ্রহণ", icon: "📥", go: "intake", active: true, roles: ["admin", "dealer"] },
+      { id: "qa_intake", label: "চালান", icon: "📥", go: "challan", active: true, roles: ["admin", "dealer"] },
       { id: "qa_dist", label: "DSR-কে মাল", icon: "🚚", go: "distribution", active: true, roles: ["admin", "dealer"] },
       { id: "qa_reports", label: "রিপোর্ট", icon: "📊", go: "reports", active: true, roles: ["admin", "dealer", "manager", "dsr"] },
       { id: "qa_notebook", label: "খাতা", icon: "📒", go: "notebook", active: true, roles: ["admin", "dealer", "manager"] },
@@ -276,6 +276,11 @@
       reportLogo: "",
       bannerText: "আপনার ব্যবসা আরও সহজ ও স্মার্ট করুন",
       bannerEnabled: true,
+      bannerSeconds: 5,
+      manualStockEntry: true,
+      apiUrl: "",
+      apiKey: "",
+      aiApiKey: "",
       reportColumns: true,
       notifications: true,
       scannerEnabled: true,
@@ -1224,14 +1229,14 @@
           .map((d) => `<p>${esc(d.name)} · ${esc(d.area || "")}</p>`)
           .join("") || "<p>কোনো DSR নেই</p>"
       }</div></div>`;
-    return `<div class="page"><h2>অ্যাকাউন্ট ব্যবস্থাপনা</h2><div class="panel"><b>Dealer Account তৈরি</b><p class="muted">শুধু Admin ও Dealer লগইন থাকবে। প্রতিটি Dealer-এর আলাদা PIN থাকবে।</p><div class="field"><label>Dealer নাম</label><input id="dealerName" placeholder="Dealer-এর নাম"></div><div class="field"><label>Dealer PIN</label><input id="dealerPinInput" type="password" placeholder="PIN (কমপক্ষে ৬ সংখ্যা)"></div><div class="field"><label>এলাকা</label><input id="dealerArea" placeholder="এলাকা"></div><button class="btn primary" id="saveDealer">Dealer Account তৈরি</button><div class="dsr-list">${
+    return `<div class="page"><h2>অ্যাকাউন্ট ব্যবস্থাপনা</h2><div class="panel"><b>Dealer Account তৈরি</b><p class="muted">শুধু Admin ও Dealer লগইন থাকবে। প্রতিটি Dealer-এর আলাদা PIN থাকবে।</p><div class="field"><label>Dealer নাম</label><input id="dealerName" placeholder="Dealer-এর নাম"></div><div class="field"><label>Mobile Number</label><input id="dealerMobile" inputmode="numeric" maxlength="14" placeholder="01XXXXXXXXX"></div><div class="field"><label>Address</label><input id="dealerArea" placeholder="ঠিকানা / এলাকা"></div><div class="field"><label>PIN (৪–১২ সংখ্যা)</label><input id="dealerPinInput" type="password" inputmode="numeric" maxlength="12" placeholder="PIN"></div><div class="field"><label>Account Status</label><select id="dealerStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></div><button class="btn primary" id="saveDealer">Dealer Account তৈরি</button><div class="dsr-list">${
       Object.entries(db.dealers || {})
         .map(
           ([id, d]) =>
-            `<div class="list-row"><div><b>${esc(d.name)}</b><small>${esc(d.area || "")} · PIN সেট করা আছে</small></div><div><button class="btn" data-editdealer="${esc(id)}">এডিট</button> <button class="btn danger" data-deldealer="${esc(id)}">মুছুন</button></div></div>`,
+            `<div class="list-row"><div><b>${esc(d.name)}</b><small>${esc(d.mobile || "মোবাইল নেই")} · ${esc(d.area || "")} · ${d.status === "pending" ? "অনুমোদনের অপেক্ষায়" : (d.active === false || d.status === "inactive") ? "নিষ্ক্রিয়" : "Active"}</small></div><div class="row-actions">${d.status === "pending" ? `<button class="btn success" data-approve-dealer="${esc(id)}">Approve</button>` : ""}<button class="btn" data-editdealer="${esc(id)}">এডিট</button><button class="btn" data-toggledealer="${esc(id)}">${(d.active === false || d.status === "inactive") ? "Activate" : "Disable"}</button><button class="btn danger" data-deldealer="${esc(id)}">মুছুন</button></div></div>`,
         )
         .join("") || '<p class="muted">এখনো Dealer Account তৈরি হয়নি।</p>'
-    }</div></div><div class="panel"><div class="page-title"><b>DSR প্রোফাইল (Login/PIN নেই)</b><button class="btn success" id="addDsrAccount">+ নতুন DSR</button></div><div class="field"><label>DSR নাম</label><input id="dsrName" placeholder="DSR-এর নাম"></div><div class="field"><label>মোবাইল</label><input id="dsrMobile" inputmode="tel" placeholder="মোবাইল নম্বর"></div><div class="field"><label>এলাকা</label><input id="dsrArea" placeholder="এলাকা"></div><div class="field"><label>দৈনিক টার্গেট (৳)</label><input id="dsrDaily" type="number" min="0"></div><div class="field"><label>মাসিক টার্গেট (৳)</label><input id="dsrMonthly" type="number" min="0"></div><div class="dsr-list">${
+    }</div></div><div class="panel"><b>লগইন পেজ থেকে আসা Dealer আবেদন</b><p class="muted">Dealer নিজে আবেদন করলে Admin এখান থেকে Approve বা Reject করতে পারবেন। Approve করলে সেই মোবাইল ও PIN দিয়ে লগইন করা যাবে।</p><div class="dsr-list">${Object.values(db.users || {}).filter((u) => u.role === "dealer" && (u.status === "pending" || u.status === "rejected")).map((u) => `<div class="list-row"><div><b>${esc(u.name)}</b><small>${esc(u.mobile || "")} · ${u.status === "pending" ? "অনুমোদনের অপেক্ষায়" : "বাতিল"}</small></div><div class="row-actions"><button class="btn success" data-approve-user="${esc(u.id)}">Approve</button><button class="btn danger" data-reject-user="${esc(u.id)}">Reject</button></div></div>`).join("") || '<p class="muted">কোনো অপেক্ষমাণ আবেদন নেই।</p>'}</div></div><div class="panel"><div class="page-title"><b>DSR প্রোফাইল (Login/PIN নেই)</b><button class="btn success" id="addDsrAccount">+ নতুন DSR</button></div><div class="field"><label>DSR নাম</label><input id="dsrName" placeholder="DSR-এর নাম"></div><div class="field"><label>মোবাইল</label><input id="dsrMobile" inputmode="tel" placeholder="মোবাইল নম্বর"></div><div class="field"><label>এলাকা</label><input id="dsrArea" placeholder="এলাকা"></div><div class="field"><label>দৈনিক টার্গেট (৳)</label><input id="dsrDaily" type="number" min="0"></div><div class="field"><label>মাসিক টার্গেট (৳)</label><input id="dsrMonthly" type="number" min="0"></div><div class="dsr-list">${
       Object.entries(db.dsrs)
         .filter(([, d]) => d.active !== false)
         .map(
