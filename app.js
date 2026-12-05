@@ -4306,6 +4306,231 @@
   });
 
   /* ==== V9A END ==== */
+  /* ==== v13 FINAL FIX BLOCK ==== */
+  function v13SbCfg() {
+    try { return JSON.parse(localStorage.getItem("shahin_cloud_config") || "{}") || {}; } catch (e) { return {}; }
+  }
+  function v13CloudAdmin() { try { return typeof cloudToken !== "undefined" && !!cloudToken && cloudRole === "admin"; } catch (e) { return false; } }
+  function v13AfterChange(msg) {
+    save();
+    if (v13CloudAdmin() && typeof syncDealerMutation === "function") {
+      Promise.resolve(syncDealerMutation(msg || "update")).then(() => render(), () => render());
+    } else render();
+  }
+  function challan() {
+    if (current && current.role !== "admin" && !(db.permissions || {}).intake)
+      return '<div class="page"><div class="panel"><b>চালান দেখার অনুমতি নেই</b><p class="muted">Admin Permission থেকে অনুমতি দিন।</p></div></div>';
+    const ledger = (db.companyLedger || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const month = today().slice(0, 7);
+    const sum = (rows, k) => rows.reduce((a, x) => a + num(x[k]), 0);
+    const monthRows = ledger.filter((x) => String(x.date || "").slice(0, 7) === month);
+    const prevRows = ledger.filter((x) => String(x.date || "").slice(0, 7) < month);
+    const recM = sum(monthRows, "receivedAmount"), paidM = sum(monthRows, "paidAmount");
+    const recAll = sum(ledger, "receivedAmount"), paidAll = sum(ledger, "paidAmount");
+    const prevBal = sum(prevRows, "receivedAmount") - sum(prevRows, "paidAmount");
+    const net = recAll - paidAll;
+    const status = net > 0 ? "কোম্পানিকে দিতে হবে " + money(net) : net < 0 ? "কোম্পানির কাছে পাওনা " + money(Math.abs(net)) : "কোনো বাকি নেই";
+    const days = {};
+    monthRows.forEach((x) => {
+      const d = String(x.date || "");
+      days[d] = days[d] || { rec: 0, paid: 0 };
+      days[d].rec += num(x.receivedAmount);
+      days[d].paid += num(x.paidAmount);
+    });
+    const dayHtml = Object.keys(days).sort().reverse().map((d) => "<tr><td>" + esc(d) + "</td><td>" + money(days[d].rec) + "</td><td>" + money(days[d].paid) + "</td><td>" + money(days[d].rec - days[d].paid) + "</td></tr>").join("");
+    const hist = ledger.slice(0, 40).map((x) => '<div class="v9-log-row"><span>' + esc(x.date || "") + '</span><b>' + esc(x.note || "চালান") + '</b><em class="pos">' + money(num(x.receivedAmount)) + '</em><em class="neg">' + money(num(x.paidAmount)) + '</em>' + (current && current.role === "admin" ? '<button class="btn small danger" data-v9="challan-del" data-id="' + esc(x.id) + '">মুছুন</button>' : "") + "</div>").join("");
+    return '<div class="page"><div class="page-title"><h2>চালান</h2><span class="pill">Company Challan</span></div>' +
+      '<div class="panel"><h3>কোম্পানির হিসাব</h3><div class="stat-grid">' +
+      '<div class="stat c1"><small>মোট মাল গ্রহণ</small><b>' + money(recAll) + "</b></div>" +
+      '<div class="stat c2"><small>মোট পরিশোধ</small><b>' + money(paidAll) + "</b></div>" +
+      '<div class="stat c3"><small>বর্তমান অবস্থা</small><b>' + esc(status) + "</b></div>" +
+      '<div class="stat c4"><small>আগের মাসের ব্যালেন্স</small><b>' + money(prevBal) + "</b></div>" +
+      '<div class="stat c5"><small>এই মাসে গ্রহণ</small><b>' + money(recM) + "</b></div>" +
+      '<div class="stat c6"><small>এই মাসে পরিশোধ</small><b>' + money(paidM) + "</b></div>" +
+      '</div><p class="muted">মাল গ্রহণের মূল্য বেশি হলে কোম্পানিকে দিতে হবে; পরিশোধ বেশি হলে কোম্পানির কাছে পাওনা থাকবে; সমান হলে কোনো বাকি থাকবে না। এই হিসাব DSR বিক্রয় ও বকেয়া থেকে সম্পূর্ণ আলাদা।</p></div>' +
+      '<div class="panel"><h3>নতুন চালান এন্ট্রি</h3>' +
+      '<label>তারিখ</label><input type="date" id="chDate" value="' + today() + '">' +
+      '<label>বিবরণ / চালান নম্বর</label><input id="chNote" placeholder="চালান নম্বর বা বিবরণ">' +
+      '<label>মাল গ্রহণের মূল্য (৳)</label><input type="number" min="0" id="chRec" value="0">' +
+      '<label>কোম্পানিকে পরিশোধ (৳)</label><input type="number" min="0" id="chPaid" value="0">' +
+      '<button class="btn primary wide" data-v9="challan-add">সংরক্ষণ করুন</button></div>' +
+      '<div class="panel"><h3>দৈনিক হিসাব (এই মাস)</h3><div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>গ্রহণ</th><th>পরিশোধ</th><th>পার্থক্য</th></tr></thead><tbody>' + (dayHtml || '<tr><td colspan="4">কোনো এন্ট্রি নেই</td></tr>') + "</tbody></table></div></div>" +
+      '<div class="panel"><h3>Transaction History</h3>' + (hist || '<p class="muted">কোনো চালান এন্ট্রি নেই।</p>') + "</div></div>";
+  }
+  function v13CreateDealer() {
+    const val = (id) => (($(id) || {}).value || "").trim();
+    const name = val("#dealerName"), mobile = val("#dealerMobile"), area = val("#dealerArea"), pin = val("#dealerPinInput");
+    const status = val("#dealerStatus") || "active";
+    if (!name) return alert("Dealer নাম দিন");
+    if (!/^[0-9]{10,14}$/.test(mobile)) return alert("সঠিক মোবাইল নম্বর দিন (১০–১৪ সংখ্যা)");
+    if (!/^[0-9]{4,12}$/.test(pin)) return alert("PIN ৪–১২ সংখ্যার হতে হবে");
+    if (typeof MASTER_ADMIN_PIN !== "undefined" && pin === MASTER_ADMIN_PIN) return alert("Admin PIN ব্যবহার করা যাবে না");
+    if (Object.values(db.dealers || {}).some((d) => String(d.pin) === pin)) return alert("এই PIN অন্য Dealer ব্যবহার করছেন");
+    if (Object.values(db.users || {}).some((u) => String(u.mobile) === mobile && u.role !== "admin")) return alert("এই মোবাইলে ইতিমধ্যে অ্যাকাউন্ট আছে");
+    const id = "dealer_" + Date.now().toString(36);
+    db.dealers = db.dealers || {};
+    db.dealers[id] = { id, name, mobile, area, pin, active: status === "active", status, createdAt: new Date().toISOString() };
+    db.users = db.users || {};
+    db.users["u_" + id] = { id: "u_" + id, name, mobile, pin, role: "dealer", status, dealerId: id, createdAt: new Date().toISOString() };
+    audit("Dealer Account তৈরি: " + name);
+    v13AfterChange("Dealer Account তৈরি");
+    alert(v13CloudAdmin()
+      ? "Dealer Account তৈরি হয়েছে এবং Cloud-এ আপডেট হচ্ছে।"
+      : "Dealer Account এই ডিভাইসে সংরক্ষিত হয়েছে। অন্য ডিভাইসেও পেতে Settings → API Settings-এ Supabase URL ও Key দিয়ে Save করুন।");
+  }
+  function v13EditDealer(id) {
+    const d = (db.dealers || {})[id];
+    if (!d) return;
+    editModal("Dealer Account সম্পাদনা", [
+      { k: "name", l: "Dealer Name", v: d.name || "" },
+      { k: "mobile", l: "Mobile Number", v: d.mobile || "" },
+      { k: "area", l: "Address", v: d.area || "" },
+      { k: "pin", l: "নতুন PIN (খালি = অপরিবর্তিত)", t: "password" },
+      { k: "status", l: "Status: active / inactive / pending", v: d.status || "active" },
+    ], (v) => {
+      const nm = String(v.name || "").trim();
+      if (!nm) { alert("Dealer নাম দিন"); return false; }
+      const mb = String(v.mobile || "").trim();
+      if (mb && !/^[0-9]{10,14}$/.test(mb)) { alert("সঠিক মোবাইল নম্বর দিন"); return false; }
+      if (v.pin && (!/^[0-9]{4,12}$/.test(v.pin) || (typeof MASTER_ADMIN_PIN !== "undefined" && v.pin === MASTER_ADMIN_PIN))) { alert("PIN ৪–১২ সংখ্যা হতে হবে এবং Admin PIN থেকে আলাদা"); return false; }
+      const raw = String(v.status || "").trim();
+      const st = ["active", "inactive", "pending"].indexOf(raw) >= 0 ? raw : (d.status || "active");
+      d.name = nm;
+      d.mobile = mb;
+      d.area = String(v.area || "");
+      if (v.pin) d.pin = v.pin;
+      d.status = st;
+      d.active = st === "active";
+      const u = Object.values(db.users || {}).find((x) => x.dealerId === id || (x.role === "dealer" && String(x.mobile) === String(d.mobile)));
+      if (u) { u.name = nm; u.mobile = mb; u.status = st; if (v.pin) u.pin = v.pin; }
+      audit("Dealer Account সম্পাদনা");
+      v13AfterChange("Dealer Account সম্পাদনা");
+      return false;
+    });
+  }
+  function v13SettingsPanels() {
+    const dsrOpts = Object.entries(db.dsrs || {}).map(([id, d]) => '<option value="' + esc(id) + '">' + esc(d.name) + "</option>").join("");
+    const prodOpts = (db.products || []).map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + " (" + esc(p.unit) + ")</option>").join("");
+    const cfg = v13SbCfg();
+    return '<div class="panel"><h3>ম্যানুয়াল স্টক এন্ট্রি</h3>' +
+      '<p class="muted">Stock Page-এ Manual Stock Entry দেখাবে কি না তা এখান থেকে নিয়ন্ত্রণ করুন। Stock Page-এর তিনটি স্টক (Company Central, DSR, General) অপরিবর্তিত থাকবে।</p>' +
+      '<label>Stock Page-এ Manual Stock Entry</label><select id="smEnabled"><option value="true"' + (db.settings.manualStockEntry === false ? "" : " selected") + '>চালু</option><option value="false"' + (db.settings.manualStockEntry === false ? " selected" : "") + ">বন্ধ</option></select>" +
+      '<label>স্টক ধরন</label><select id="smTarget"><option value="company">Company Central Stock</option><option value="general">General Stock</option><option value="dsr">DSR Vehicle Stock</option></select>' +
+      '<label>DSR (DSR Stock নির্বাচন করলে)</label><select id="smDsr">' + (dsrOpts || '<option value="">কোনো DSR নেই</option>') + "</select>" +
+      '<label>পণ্য</label><select id="smProduct">' + (prodOpts || '<option value="">কোনো পণ্য নেই</option>') + "</select>" +
+      '<label>পরিমাণ (+ / −)</label><input type="number" id="smQty" value="0">' +
+      '<label>তারিখ</label><input type="date" id="smDate" value="' + today() + '">' +
+      '<label>বিবরণ</label><input id="smDesc" placeholder="কারণ / বিবরণ">' +
+      '<button class="btn primary wide" data-v9="manual-stock-save">সংরক্ষণ করুন</button></div>' +
+      '<div class="panel"><h3>API ও ক্লাউড কনফিগারেশন</h3>' +
+      '<label>API URL</label><input id="apiUrl" placeholder="https://example.com/api" value="' + esc(db.settings.apiUrl || "") + '">' +
+      '<label>API Key</label><input id="apiKey" type="password" value="' + esc(db.settings.apiKey || "") + '">' +
+      '<label>AI Support API Key (ঐচ্ছিক)</label><input id="aiApiKey" type="password" value="' + esc(db.settings.aiApiKey || "") + '">' +
+      '<label>AI Model (ঐচ্ছিক)</label><input id="aiModel" placeholder="model name" value="' + esc(db.settings.aiModel || "") + '">' +
+      '<label>Supabase URL</label><input id="sbUrl" placeholder="https://xxxx.supabase.co" value="' + esc(cfg.url || "") + '">' +
+      '<label>Supabase Anon / Publishable Key</label><input id="sbKey" type="password" value="' + esc(cfg.key || "") + '">' +
+      '<div class="row"><button class="btn primary" data-v9="api-save">Save Configuration</button><button class="btn" data-v9="api-test">Test Connection</button></div>' +
+      '<p id="apiStatus" class="conn-status">Connection Status: এখনো পরীক্ষা করা হয়নি</p>' +
+      '<p class="muted">Key শুধু এই ব্রাউজারে সংরক্ষিত হয়, কোডে লেখা হয় না। Service Role Key কখনো ব্যবহার করবেন না।</p></div>';
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#saveDealer")) { e.preventDefault(); v13CreateDealer(); return; }
+    const ed = t.closest("[data-editdealer]");
+    if (ed) { e.preventDefault(); v13EditDealer(ed.dataset.editdealer); return; }
+    const tg = t.closest("[data-toggledealer]");
+    if (tg) {
+      e.preventDefault();
+      const id = tg.dataset.toggledealer, d = (db.dealers || {})[id];
+      if (!d) return;
+      const on = !(d.active === false || d.status === "inactive");
+      d.active = on; d.status = on ? "active" : "inactive";
+      const u = Object.values(db.users || {}).find((x) => x.dealerId === id);
+      if (u) u.status = d.status;
+      audit("Dealer " + (on ? "সক্রিয়" : "নিষ্ক্রিয়") + ": " + (d.name || ""));
+      v13AfterChange("Dealer status");
+      return;
+    }
+    const ap = t.closest("[data-approve-dealer]");
+    if (ap) {
+      e.preventDefault();
+      const d = (db.dealers || {})[ap.dataset.approveDealer];
+      if (!d) return;
+      d.status = "active"; d.active = true;
+      const u = Object.values(db.users || {}).find((x) => x.dealerId === d.id);
+      if (u) u.status = "active";
+      audit("Dealer অনুমোদন: " + (d.name || ""));
+      v13AfterChange("Dealer approve");
+      return;
+    }
+    const dl = t.closest("[data-deldealer]");
+    if (dl) {
+      e.preventDefault();
+      const id = dl.dataset.deldealer;
+      if (!confirm("Dealer Account মুছে ফেলবেন? এই কাজটি ফেরানো যাবে না।")) return;
+      const d = (db.dealers || {})[id];
+      delete (db.dealers || {})[id];
+      Object.keys(db.users || {}).forEach((k) => { if (db.users[k].dealerId === id) delete db.users[k]; });
+      audit("Dealer মুছে ফেলা: " + ((d && d.name) || ""));
+      v13AfterChange("Dealer delete");
+      return;
+    }
+    const au = t.closest("[data-approve-user]");
+    if (au) {
+      e.preventDefault();
+      const u = (db.users || {})[au.dataset.approveUser];
+      if (!u) return;
+      u.status = "active";
+      const d = Object.values(db.dealers || {}).find((x) => x.id === u.dealerId || String(x.mobile) === String(u.mobile));
+      if (d) { d.status = "active"; d.active = true; d.pin = d.pin || u.pin; d.mobile = d.mobile || u.mobile; d.name = d.name || u.name; }
+      else {
+        db.dealers = db.dealers || {};
+        const nid = u.dealerId || "dealer_" + Date.now().toString(36);
+        db.dealers[nid] = { id: nid, name: u.name, mobile: u.mobile, area: "", pin: u.pin, active: true, status: "active", createdAt: new Date().toISOString() };
+        u.dealerId = nid;
+      }
+      audit("Dealer আবেদন অনুমোদন: " + (u.name || ""));
+      v13AfterChange("Dealer approve");
+      return;
+    }
+    const rj = t.closest("[data-reject-user]");
+    if (rj) {
+      e.preventDefault();
+      const u = (db.users || {})[rj.dataset.rejectUser];
+      if (!u) return;
+      u.status = "rejected";
+      const d = Object.values(db.dealers || {}).find((x) => x.id === u.dealerId || String(x.mobile) === String(u.mobile));
+      if (d) { d.status = "rejected"; d.active = false; }
+      audit("Dealer আবেদন বাতিল: " + (u.name || ""));
+      v13AfterChange("Dealer reject");
+      return;
+    }
+  });
+  document.addEventListener("submit", (e) => {
+    const f = e.target;
+    if (!f || f.id !== "chatForm") return;
+    const inp = $("#ask");
+    const text = ((inp && inp.value) || "").trim();
+    if (!text) return;
+    db.chatLog = db.chatLog || [];
+    db.chatLog.push({ role: "user", text, at: new Date().toISOString() });
+    if (db.chatLog.length > 200) db.chatLog = db.chatLog.slice(-200);
+    save();
+    setTimeout(() => {
+      const box = $("#chatMessages");
+      const bots = box ? box.querySelectorAll(".chat-msg.bot p") : [];
+      const last = bots.length ? bots[bots.length - 1].textContent : "";
+      if (!last) return;
+      db.chatLog = db.chatLog || [];
+      const prev = db.chatLog[db.chatLog.length - 1];
+      if (!prev || prev.role !== "bot" || prev.text !== last) {
+        db.chatLog.push({ role: "bot", text: last, at: new Date().toISOString() });
+        save();
+      }
+    }, 1500);
+  }, true);
+
   current = getAuth();
   if (current) {
     if (cloudToken) cloudRole = current.role || "";
