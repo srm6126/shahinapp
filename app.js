@@ -1283,7 +1283,7 @@
   function settings() {
     if (current.role !== "admin")
       return '<div class="page"><div class="notice">শুধু Admin Settings ব্যবহার করতে পারবেন।</div></div>';
-    return `<div class="page"><div class="page-title"><h2>সেটিংস</h2><span class="pill">Admin Control</span></div><div class="settings-layout"><div class="settings-menu">${settingNames.map((n, i) => `<button class="setting-item ${window.settingIndex === i ? "active" : ""}" data-setting="${i}">${i + 1}. ${n} <span>›</span></button>`).join("")}</div><div class="panel" id="settingDetail">${settingDetail(window.settingIndex ?? 0)}</div></div></div>`;
+    return `<div class="page"><div class="page-title"><h2>সেটিংস</h2><span class="pill">Admin Control</span></div><div class="settings-layout"><div class="settings-menu">${settingNames.map((n, i) => `<button class="setting-item ${window.settingIndex === i ? "active" : ""}" data-setting="${i}">${i + 1}. ${n} <span>›</span></button>`).join("")}</div><div class="panel" id="settingDetail">${settingDetail(window.settingIndex ?? 0)}</div></div>${v13SettingsPanels()}</div>`;
   }
   function settingDetailLegacy(i) {
     const s = db.settings;
@@ -1732,7 +1732,7 @@
   }
   function supportLegacy() {
     const agent = esc(db.settings.agentName || "Shahin Assistant");
-    return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div></div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখানো হয়।</small></div></div>`;
+    return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div>${(db.chatLog || []).slice(-60).map((m) => `<div class="chat-msg ${m.role === "user" ? "user" : "bot"}"><b>${m.role === "user" ? "আপনি" : agent}</b><p>${esc(m.text || "")}</p></div>`).join("")}</div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখানো হয়।</small></div></div>`;
   }
   function more() {
     return `<div class="page"><h2>অন্যান্য</h2><div class="menu-grid">${[
@@ -2261,6 +2261,7 @@
       notebook,
       opening,
       users,
+      challan,
     };
     try {
       $("#view").innerHTML = (views[page] || dashboard)();
@@ -3734,7 +3735,7 @@
     return (
       '<div class="page support-page"><h2>সাপোর্ট সহকারী</h2>' +
       '<div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>' + agent + '</b><small>SHAHIN APP সহায়তা · ' + esc(mode) + '</small></div><span class="chat-live">●</span></div>' +
-      '<div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>' + agent + '</b><p>আমি ' + agent + '। স্টক, বিক্রয়, বকেয়া, খরচ, রিপোর্ট, খাতা বা অ্যাপ ব্যবহার নিয়ে প্রশ্ন করুন।</p></div></div>' +
+      '<div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>' + agent + '</b><p>আমি ' + agent + '। স্টক, বিক্রয়, বকেয়া, খরচ, রিপোর্ট, খাতা বা অ্যাপ ব্যবহার নিয়ে প্রশ্ন করুন।</p></div>' + (db.chatLog || []).slice(-60).map((m) => '<div class="chat-msg ' + (m.role === "user" ? "user" : "bot") + '"><b>' + (m.role === "user" ? "আপনি" : agent) + '</b><p>' + esc(m.text || "") + '</p></div>').join("") + '</div>' +
       '<form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form>' +
       '<div class="chat-chips">' + ["মোট বকেয়া কত?", "স্টক মূল্য", "আজকের বিক্রয়", "রিপোর্ট কিভাবে?"].map((q) => '<button type="button" class="chip" data-ask="' + esc(q) + '">' + esc(q) + "</button>").join("") + "</div>" +
       '<small class="chat-foot">' + (key ? "API সংযুক্ত: উত্তর AI থেকে আসছে।" : "API Key না থাকায় লোকাল নলেজ বেস থেকে উত্তর দেওয়া হচ্ছে।") + "</small></div></div>"
@@ -4275,6 +4276,70 @@
       save(); render();
     },
     "nbcfg-del": (id) => { if (!confirm("খাতাটি মুছবেন? এর নোটগুলোও মুছে যাবে।")) return; db.notebooks = (db.notebooks || []).filter((n) => n.id !== id); save(); render(); },
+    "manual-stock-save": () => {
+      const on = (($("#smEnabled") || {}).value || "true") === "true";
+      db.settings.manualStockEntry = on;
+      const target = ($("#smTarget") || {}).value || "company";
+      const pid = ($("#smProduct") || {}).value || "";
+      const qty = num(($("#smQty") || {}).value);
+      const dsr = ($("#smDsr") || {}).value || "";
+      if (pid && qty) {
+        if (target === "dsr") {
+          db.dsrStocks = db.dsrStocks || {};
+          db.dsrStocks[dsr] = db.dsrStocks[dsr] || {};
+          db.dsrStocks[dsr][pid] = num(db.dsrStocks[dsr][pid]) + qty;
+        } else applyStockAdjust(target === "general" ? "general" : "company", pid, qty);
+        const prod = (db.products || []).find((x) => String(x.id) === String(pid)) || {};
+        db.stockLog = db.stockLog || [];
+        db.stockLog.unshift({ id: "ms_" + Date.now().toString(36), type: "manual", date: ($("#smDate") || {}).value || today(), target, dsr, product: prod.name || "", qty, desc: ($("#smDesc") || {}).value || "", by: (current && current.name) || "admin", at: new Date().toISOString() });
+        audit("ম্যানুয়াল স্টক এন্ট্রি: " + (prod.name || "") + " " + qty);
+      }
+      save(); render();
+      alert(on ? "Manual Stock Entry চালু ও সংরক্ষিত হয়েছে।" : "Manual Stock Entry বন্ধ করা হয়েছে (Settings থেকে এন্ট্রি এখনো করা যাবে)।");
+    },
+    "api-save": () => {
+      const g = (id) => (($(id) || {}).value || "").trim();
+      db.settings.apiUrl = g("#apiUrl");
+      db.settings.apiKey = g("#apiKey");
+      db.settings.aiApiKey = g("#aiApiKey");
+      db.settings.aiModel = g("#aiModel");
+      try {
+        const cfg = v13SbCfg();
+        if (g("#sbUrl")) cfg.url = g("#sbUrl");
+        if (g("#sbKey")) cfg.key = g("#sbKey");
+        localStorage.setItem("shahin_cloud_config", JSON.stringify(cfg));
+      } catch (e) {}
+      audit("API Configuration সংরক্ষণ");
+      save(); render();
+      alert("Configuration সংরক্ষিত হয়েছে। Test Connection চেপে যাচাই করুন।");
+    },
+    "api-test": async () => {
+      const box = $("#apiStatus");
+      const set = (t, c) => { if (box) { box.textContent = t; box.className = "conn-status " + (c || ""); } };
+      const sbUrl = (($("#sbUrl") || {}).value || v13SbCfg().url || "").trim();
+      const sbKey = (($("#sbKey") || {}).value || v13SbCfg().key || "").trim();
+      set("পরীক্ষা চলছে...", "");
+      if (sbUrl && sbKey) {
+        try {
+          const r = await fetch(sbUrl.replace(/\/$/, "") + "/rest/v1/?apikey=" + encodeURIComponent(sbKey), { headers: { apikey: sbKey } });
+          set("Supabase: সংযোগ হয়েছে (HTTP " + r.status + ")", r.status < 500 ? "ok" : "bad");
+        } catch (err) { set("Supabase: সংযোগ ব্যর্থ — " + ((err && err.message) || "নেটওয়ার্ক সমস্যা"), "bad"); }
+        return;
+      }
+      const api = (($("#apiUrl") || {}).value || "").trim();
+      if (!api) { set("Supabase URL অথবা API URL দিন।", "bad"); return; }
+      try { const r = await fetch(api); set("API: সংযোগ হয়েছে (HTTP " + r.status + ")", "ok"); }
+      catch (err) { set("API: সংযোগ ব্যর্থ — " + ((err && err.message) || "নেটওয়ার্ক সমস্যা"), "bad"); }
+    },
+    "challan-add": () => {
+      const rec = num(($("#chRec") || {}).value), paid = num(($("#chPaid") || {}).value);
+      if (!rec && !paid) return alert("মাল গ্রহণের মূল্য অথবা পরিশোধের টাকা লিখুন");
+      db.companyLedger = db.companyLedger || [];
+      db.companyLedger.unshift({ id: "cl_" + Date.now().toString(36), date: ($("#chDate") || {}).value || today(), note: ($("#chNote") || {}).value || "", receivedAmount: rec, paidAmount: paid, by: (current && current.name) || "admin", at: new Date().toISOString() });
+      audit("চালান এন্ট্রি");
+      save(); render();
+    },
+    "challan-del": (id) => { if (!id) return; if (!confirm("এই চালান এন্ট্রি মুছবেন?")) return; db.companyLedger = (db.companyLedger || []).filter((x) => x.id !== id); audit("চালান এন্ট্রি মুছে ফেলা"); save(); render(); },
   };
 
   document.addEventListener("click", (e) => {
