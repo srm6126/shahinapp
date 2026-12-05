@@ -779,6 +779,7 @@
       const last = Number(a.lastActivity || 0);
       if (!last || Date.now() - last >= IDLE_LIMIT) {
         sessionStorage.removeItem(AUTH);
+      localStorage.removeItem(AUTH + "_persist");
         return null;
       }
       return a;
@@ -821,6 +822,7 @@
   function go(p) {
     if (p === "logout") {
       sessionStorage.removeItem(AUTH);
+      localStorage.removeItem(AUTH + "_persist");
       current = null;
       page = "dashboard";
       pageHistory = [];
@@ -1818,7 +1820,7 @@
     return `<div class="bn-wrap dash-banner">${list
       .map((x, i) => {
         const im = x.img
-          ? `<img src="${esc(x.img)}" alt="">`
+          ? `<img src="${esc(x.img)}" alt="">${x.text ? `<em class="bn-cap">${esc(x.text)}</em>` : ""}`
           : `<span>${esc(x.text || "")}</span>`;
         return `<div class="bn-slide ${i ? "" : "on"}">${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${im}</a>` : im}</div>`;
       })
@@ -2477,7 +2479,7 @@
             : "none"),
       ),
     );
-    $("#saveDealer")?.addEventListener("click", async () => {
+    $("#saveDealerLegacyUnused")?.addEventListener("click", async () => {
       const name = $("#dealerName").value.trim(),
         pin = $("#dealerPinInput").value.trim();
       if (!name || !/^[0-9]{6,12}$/.test(pin))
@@ -2502,7 +2504,7 @@
       await syncDealerMutation("নতুন Dealer Account তৈরি");
       render();
     });
-    $$("[data-editdealer]").forEach(
+    $$("[data-editdealer-legacyunused]").forEach(
       (b) =>
         (b.onclick = () => {
           const d = db.dealers[b.dataset.editdealer];
@@ -2538,7 +2540,7 @@
           );
         }),
     );
-    $$("[data-deldealer]").forEach(
+    $$("[data-deldealer-legacyunused]").forEach(
       (b) =>
         (b.onclick = async () => {
           if (!cloudToken || cloudRole !== "admin")
@@ -3653,7 +3655,7 @@
       : '<p class="muted">এখনো কোনো ম্যানুয়াল এন্ট্রি নেই।</p>';
     return (
       '<div class="page"><div class="page-title"><h2>স্টক ব্যবস্থাপনা</h2><span class="pill">৩ ধরনের স্টক</span></div>' +
-      '<div class="panel"><h3>ম্যানুয়াল স্টক এন্ট্রি</h3>' +
+      (db.settings.manualStockEntry === false ? "" : '<div class="panel"><h3>ম্যানুয়াল স্টক এন্ট্রি</h3>' +
       '<label>স্টক ধরন</label><select id="msTarget"><option value="company">Company Central Stock</option><option value="general">General Stock</option><option value="dsr">DSR Vehicle Stock</option></select>' +
       '<label>DSR (DSR Stock হলে)</label><select id="msDsr">' + Object.entries(db.dsrs || {}).map(([id, d]) => '<option value="' + esc(id) + '">' + esc(d.name) + "</option>").join("") + "</select>" +
       '<label>পণ্য</label><select id="msProduct">' + (db.products || []).filter((p) => !p.legacy).map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + " (" + esc(p.unit) + ")</option>").join("") + "</select>" +
@@ -3662,7 +3664,7 @@
       '<label>তারিখ</label><input type="date" id="msDate" value="' + today() + '">' +
       '<label>বিবরণ</label><input id="msDesc" placeholder="কারণ লিখুন">' +
       '<button class="btn primary wide" data-v9="stock-save">এন্ট্রি সংরক্ষণ</button>' +
-      '<p class="muted">DSR Stock ও General Stock আলাদা থাকে; এন্ট্রি History-তে সংরক্ষিত হয়।</p></div>' +
+      '<p class="muted">DSR Stock ও General Stock আলাদা থাকে; এন্ট্রি History-তে সংরক্ষিত হয়।</p></div>') +
       '<div class="panel"><h3>Company Central Stock</h3><div class="table-wrap"><table><thead><tr><th>পণ্য</th><th>একক</th><th>পরিমাণ</th><th>মূল্য</th></tr></thead><tbody>' + companyRows + "</tbody></table></div></div>" +
       '<div class="panel"><h3>সাম্প্রতিক স্টক এন্ট্রি</h3>' + logHtml + "</div>" +
       stockLegacy() +
