@@ -4393,6 +4393,16 @@
 
   /* ==== V9A END ==== */
   /* ==== v13 FINAL FIX BLOCK ==== */
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el || !el.dataset || el.dataset.bactive === undefined) return;
+    const i = Number(el.dataset.bactive);
+    const b = (db.settings.banners || [])[i];
+    if (!b) return;
+    b.active = !!el.checked;
+    audit("Banner " + (b.active ? "সক্রিয়" : "নিষ্ক্রিয়"));
+    save();
+  });
   function v13SbCfg() {
     try { return JSON.parse(localStorage.getItem("shahin_cloud_config") || "{}") || {}; } catch (e) { return {}; }
   }
