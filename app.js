@@ -233,7 +233,7 @@
       { id: "qa_products", label: "পণ্য", icon: "▦", go: "products", active: true, roles: ["admin", "dealer", "manager"] },
       { id: "qa_stock", label: "স্টক", icon: "▤", go: "stock", active: true, roles: ["admin", "dealer", "manager"] },
       { id: "qa_accounts", label: "অ্যাকাউন্ট", icon: "♙", go: "accounts", active: true, roles: ["admin", "dealer", "manager"] },
-      { id: "qa_intake", label: "চালান", icon: "📥", go: "challan", active: true, roles: ["admin", "dealer"] },
+      { id: "qa_challan", label: "চালান", icon: "🧾", go: "challan", active: true, roles: ["admin", "dealer"] },
       { id: "qa_dist", label: "DSR-কে মাল", icon: "🚚", go: "distribution", active: true, roles: ["admin", "dealer"] },
       { id: "qa_reports", label: "রিপোর্ট", icon: "📊", go: "reports", active: true, roles: ["admin", "dealer", "manager", "dsr"] },
       { id: "qa_notebook", label: "খাতা", icon: "📒", go: "notebook", active: true, roles: ["admin", "dealer", "manager"] },
@@ -3149,11 +3149,19 @@
     ["support", "সাপোর্ট"],
   ];
 
+  function v13FixQuickActions(list) {
+    if (!Array.isArray(list)) return list;
+    return list.map((a) =>
+      a && (a.go === "intake" || a.id === "qa_intake")
+        ? { ...a, id: "qa_challan", label: "চালান", icon: "🧾", go: "challan" }
+        : a,
+    );
+  }
   function v9Defaults() {
     const base = fresh();
     db.version = 9;
     db.branding = { ...base.branding, ...(db.branding || {}) };
-    db.quickActions = Array.isArray(db.quickActions) && db.quickActions.length ? db.quickActions : base.quickActions;
+    db.quickActions = v13FixQuickActions(Array.isArray(db.quickActions) && db.quickActions.length ? db.quickActions : base.quickActions);
     db.summaryCards = Array.isArray(db.summaryCards) && db.summaryCards.length ? db.summaryCards : base.summaryCards;
     db.notebooks = Array.isArray(db.notebooks) && db.notebooks.length ? db.notebooks : base.notebooks;
     db.opening = { ...base.opening, ...(db.opening || {}) };
@@ -3215,7 +3223,7 @@
   function v9MergePayload(next, raw) {
     const base = fresh();
     next.branding = { ...base.branding, ...(raw.branding || {}) };
-    next.quickActions = Array.isArray(raw.quickActions) && raw.quickActions.length ? raw.quickActions : base.quickActions;
+    next.quickActions = v13FixQuickActions(Array.isArray(raw.quickActions) && raw.quickActions.length ? raw.quickActions : base.quickActions);
     next.summaryCards = Array.isArray(raw.summaryCards) && raw.summaryCards.length ? raw.summaryCards : base.summaryCards;
     next.notebooks = Array.isArray(raw.notebooks) && raw.notebooks.length ? raw.notebooks : base.notebooks;
     next.opening = { ...base.opening, ...(raw.opening || {}) };
