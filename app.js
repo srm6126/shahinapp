@@ -771,17 +771,30 @@
       return false;
     }
   }
-  const IDLE_LIMIT = 30 * 60 * 1000;
+  function idleLimitMs() {
+    const raw = (db.session || {}).idleMinutes;
+    const mins = raw === undefined || raw === null || raw === "" ? 30 : Number(raw);
+    if (!(mins > 0)) return 0;
+    return Math.max(1, Math.min(1440, mins)) * 60 * 1000;
+  }
+  function readAuth() {
+    try {
+      const raw = sessionStorage.getItem(AUTH) || localStorage.getItem(AUTH + "_persist");
+      return JSON.parse(raw || "null");
+    } catch (e) {
+      return null;
+    }
+  }
+  function clearAuth() {
+    try { sessionStorage.removeItem(AUTH); localStorage.removeItem(AUTH + "_persist"); } catch (e) {}
+  }
   function getAuth() {
     try {
-      const a = JSON.parse(sessionStorage.getItem(AUTH) || "null");
+      const a = readAuth();
       if (!a) return null;
       const last = Number(a.lastActivity || 0);
-      if (!last || Date.now() - last >= IDLE_LIMIT) {
-        sessionStorage.removeItem(AUTH);
-      localStorage.removeItem(AUTH + "_persist");
-        return null;
-      }
+      const lim = idleLimitMs();
+      if (lim && (!last || Date.now() - last >= lim)) { clearAuth(); return null; }
       return a;
     } catch {
       return null;
@@ -790,12 +803,18 @@
   function saveAuth(a) {
     a.lastActivity = Date.now();
     current = a;
-    sessionStorage.setItem(AUTH, JSON.stringify(a));
+    try {
+      sessionStorage.setItem(AUTH, JSON.stringify(a));
+      localStorage.setItem(AUTH + "_persist", JSON.stringify(a));
+    } catch (e) {}
   }
   function touchSession() {
     if (!current) return;
     current.lastActivity = Date.now();
-    sessionStorage.setItem(AUTH, JSON.stringify(current));
+    try {
+      sessionStorage.setItem(AUTH, JSON.stringify(current));
+      localStorage.setItem(AUTH + "_persist", JSON.stringify(current));
+    } catch (e) {}
   }
   function checkSession() {
     if (!current) return;
@@ -1732,7 +1751,7 @@
   }
   function supportLegacy() {
     const agent = esc(db.settings.agentName || "Shahin Assistant");
-    return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div>${(db.chatLog || []).slice(-60).map((m) => `<div class="chat-msg ${m.role === "user" ? "user" : "bot"}"><b>${m.role === "user" ? "আপনি" : agent}</b><p>${esc(m.text || "")}</p></div>`).join("")}</div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখানো হয়।</small></div></div>`;
+    return `<div class="page support-page"><h2>সাপোর্ট সহকারী</h2><div class="chat-shell"><div class="chat-head"><div class="chat-avatar">✦</div><div><b>${agent}</b><small>SHAHIN APP সহায়তা · অনলাইন</small></div><span class="chat-live">●</span></div><div class="chat-messages" id="chatMessages"><div class="chat-msg bot"><b>${agent}</b><p>আমি ${agent}। আপনার জন্য কী করতে পারি?</p></div>${(db.chatLog || []).slice(-60).map((m) => `<div class="chat-msg ${m.role === "user" ? "user" : "bot"}"><b>${m.role === "user" ? "আপনি" : agent}</b><p>${esc(m.text || "")}</p></div>`).join("")}</div><form class="chat-compose" id="chatForm"><input id="ask" autocomplete="off" placeholder="আপনার প্রশ্ন লিখুন..." aria-label="আপনার প্রশ্ন"><button class="btn primary" id="askBtn" type="submit" aria-label="পাঠান">➤</button></form><details class="panel api-box"><summary><b>API Configuration</b></summary><label>API URL</label><input id="apiUrl" placeholder="https://example.com/api" value="${esc(db.settings.apiUrl || "")}"><label>API Key</label><input id="apiKey" type="password" value="${esc(db.settings.apiKey || "")}"><label>AI Support API Key</label><input id="aiApiKey" type="password" value="${esc(db.settings.aiApiKey || "")}"><label>Supabase URL</label><input id="sbUrl" placeholder="https://xxxx.supabase.co" value="${esc(v13SbCfg().url || "")}"><label>Supabase Anon Key</label><input id="sbKey" type="password" value="${esc(v13SbCfg().key || "")}"><div class="row"><button class="btn primary" data-v9="api-save">Save</button><button class="btn" data-v9="api-test">Test</button></div><p id="apiStatus" class="conn-status">Connection Status: এখনো পরীক্ষা করা হয়নি</p></details><small class="chat-foot">হিসাবের তথ্য অ্যাপে সংরক্ষিত ডেটা থেকে দেখা হয়।</small></div></div>`;
   }
   function more() {
     return `<div class="page"><h2>অন্যান্য</h2><div class="menu-grid">${[
@@ -1794,18 +1813,20 @@
   function bannerSettings() {
     const s = db.settings,
       b = s.banners || [];
-    return `<label>ব্যানার চালু</label><select id="cfgBannerEnabled"><option value="true" ${s.bannerEnabled ? "selected" : ""}>ON</option><option value="false" ${!s.bannerEnabled ? "selected" : ""}>OFF</option></select><label>প্রতিটি ব্যানারের সময় (সেকেন্ড)</label><input id="cfgBannerSeconds" type="number" min="1" value="${num(s.bannerSeconds) || 5}"><label>ব্যানার ছবি আপলোড (সর্বোচ্চ ১০টি, এখন ${b.length}টি)</label><input id="bannerFiles" type="file" accept="image/*" multiple ${b.length >= 10 ? "disabled" : ""}>${b.map((x, i) => `<div class="bn-item"><img src="${x.img}" alt=""><input id="bt${i}" placeholder="লেখা" value="${esc(x.text || "")}"><input id="bl${i}" placeholder="লিংক (https://...)" value="${esc(x.link || "")}"><div class="row"><button class="btn" data-bmove="${i}">↑ আগে</button><button class="btn" data-bdown="${i}">↓ পরে</button><button class="btn danger" data-bdel="${i}">মুছুন</button></div></div>`).join("")}`;
+    return `<label>ব্যানার চালু</label><select id="cfgBannerEnabled"><option value="true" ${s.bannerEnabled ? "selected" : ""}>ON</option><option value="false" ${!s.bannerEnabled ? "selected" : ""}>OFF</option></select><label>প্রতিটি ব্যানারের সময় (সেকেন্ড)</label><input id="cfgBannerSeconds" type="number" min="1" value="${num(s.bannerSeconds) || 5}"><label>ব্যানার ছবি আপলোড (সর্বোচ্চ ১০টি, এখন ${b.length}টি)</label><input id="bannerFiles" type="file" accept="image/*" multiple ${b.length >= 10 ? "disabled" : ""}>${b.map((x, i) => `<div class="bn-item"><img src="${x.img}" alt="" data-preview="${i}"><label class="qa-act"><input type="checkbox" data-bactive="${i}"${x.active !== false ? " checked" : ""}>সক্রিয়</label><input id="bt${i}" placeholder="লেখা" value="${esc(x.text || "")}"><input id="bl${i}" placeholder="লিংক (https://...)" value="${esc(x.link || "")}"><div class="row"><button class="btn" data-bmove="${i}">↑ আগে</button><button class="btn" data-bdown="${i}">↓ পরে</button><button class="btn danger" data-bdel="${i}">মুছুন</button></div></div>`).join("")}`;
   }
   function bannerList() {
     const s = db.settings || {};
     const fromSettings =
       s.bannerEnabled === false
         ? []
-        : (s.banners || []).map((x) => ({
-            img: x.img,
-            text: x.text,
-            link: x.link,
-          }));
+        : (s.banners || [])
+            .filter((x) => x.active !== false)
+            .map((x) => ({
+              img: x.img,
+              text: x.text,
+              link: x.link,
+            }));
     const fromBanners = (db.banners || [])
       .filter((x) => x.active !== false)
       .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
