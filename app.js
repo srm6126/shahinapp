@@ -1148,7 +1148,7 @@
       ["products", "▦", "পণ্য"],
       ["stock", "▤", "স্টক"],
       ["accounts", "♙", "অ্যাকাউন্ট"],
-      ["intake", "📥", "মাল গ্রহণ"],
+      ["challan", "🧾", "চালান"],
       ["distribution", "🚚", "DSR-কে মাল"],
       ["reports", "📊", "রিপোর্ট"],
       ["expenses", "▣", "খরচ"],
@@ -4405,6 +4405,7 @@
     const dayHtml = Object.keys(days).sort().reverse().map((d) => "<tr><td>" + esc(d) + "</td><td>" + money(days[d].rec) + "</td><td>" + money(days[d].paid) + "</td><td>" + money(days[d].rec - days[d].paid) + "</td></tr>").join("");
     const hist = ledger.slice(0, 40).map((x) => '<div class="v9-log-row"><span>' + esc(x.date || "") + '</span><b>' + esc(x.note || "চালান") + '</b><em class="pos">' + money(num(x.receivedAmount)) + '</em><em class="neg">' + money(num(x.paidAmount)) + '</em>' + (current && current.role === "admin" ? '<button class="btn small danger" data-v9="challan-del" data-id="' + esc(x.id) + '">মুছুন</button>' : "") + "</div>").join("");
     return '<div class="page"><div class="page-title"><h2>চালান</h2><span class="pill">Company Challan</span></div>' +
+      '<div class="toolbar"><button class="btn primary" data-go="intake">চালান → মাল গ্রহণ</button><button class="btn" data-go="distribution">DSR-কে মাল প্রদান</button></div>' +
       '<div class="panel"><h3>কোম্পানির হিসাব</h3><div class="stat-grid">' +
       '<div class="stat c1"><small>মোট মাল গ্রহণ</small><b>' + money(recAll) + "</b></div>" +
       '<div class="stat c2"><small>মোট পরিশোধ</small><b>' + money(paidAll) + "</b></div>" +
