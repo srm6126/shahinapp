@@ -3826,13 +3826,25 @@
   function v9Branding() {
     const b = db.branding || {};
     const logo = b.logo || "./icons/icon-192.png";
+    const logoRow = (key, label) => {
+      const saved = !!(b[key] && String(b[key]).trim());
+      const pending = !!(V9.logoTemp && V9.logoTemp[key]);
+      return (
+        '<label>' + label + (saved ? ' <span class="pill">কাস্টম</span>' : "") + "</label>" +
+        '<div class="logo-row"><input type="file" accept="image/*" data-v9file="' + key + '">' +
+        (saved || pending
+          ? '<button class="btn small danger" data-v9="brand-logo-del" data-id="' + key + '">মুছুন</button>'
+          : "") +
+        "</div>"
+      );
+    };
     return (
       '<h3>অ্যাপ ব্র্যান্ডিং</h3>' +
       '<div class="v9-preview"><img id="brandPreview" src="' + esc(logo) + '" alt="logo preview"></div>' +
-      '<label>অ্যাপ Logo</label><input type="file" accept="image/*" data-v9file="logo">' +
-      '<label>Login Page Logo</label><input type="file" accept="image/*" data-v9file="loginLogo">' +
-      '<label>Dashboard Logo</label><input type="file" accept="image/*" data-v9file="dashLogo">' +
-      '<label>Loading Screen Logo</label><input type="file" accept="image/*" data-v9file="loadingLogo">' +
+      logoRow("logo", "অ্যাপ Logo") +
+      logoRow("loginLogo", "Login Page Logo") +
+      logoRow("dashLogo", "Dashboard Logo") +
+      logoRow("loadingLogo", "Loading Screen Logo") +
       '<label>অ্যাপের নাম</label><input id="brandName" value="' + esc(db.appName) + '">' +
       '<label>ট্যাগলাইন</label><input id="brandTagline" value="' + esc(db.slogan) + '">' +
       '<label>Primary Color</label><input type="color" id="brandPrimary" value="' + esc(b.primary || "#0756d9") + '">' +
@@ -4175,6 +4187,15 @@
       db.branding.bg = ($("#brandBg") || {}).value || db.branding.bg;
       ["logo", "loginLogo", "dashLogo", "loadingLogo"].forEach((k) => { if (V9.logoTemp[k]) db.branding[k] = V9.logoTemp[k]; });
       save(); applyBranding(); render(); alert("ব্র্যান্ডিং সংরক্ষিত হয়েছে।");
+    },
+    "brand-logo-del": (key) => {
+      if (!key) return;
+      if (!confirm("এই লোগোটি মুছে ফেলে ডিফল্ট লোগোতে ফিরে যাবেন?")) return;
+      db.branding = db.branding || {};
+      delete db.branding[key];
+      if (V9.logoTemp) V9.logoTemp[key] = "";
+      audit("লোগো মুছে ফেলা হয়েছে (" + key + ")");
+      save(); applyBranding(); render();
     },
     "brand-reset": () => {
       if (!confirm("ব্র্যান্ডিং আগের অবস্থায় ফিরিয়ে নেবেন?")) return;
