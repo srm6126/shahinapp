@@ -1412,6 +1412,14 @@
     }
     return `<h3>${i + 1}. ${settingNames[i]}</h3>${html}<div class="toolbar"><button class="btn primary" id="saveSetting">পরিবর্তন সংরক্ষণ</button></div>`;
   }
+  function reportSigns(showDsr) {
+    const s = db.settings || {};
+    const signer = (s.signatureImage ? `<img src="${s.signatureImage}" alt="Manager signature">` : "") +
+      (s.signatureName ? `<b>${esc(s.signatureName)}</b>` : "") +
+      (s.signatureRole ? `<small>${esc(s.signatureRole)}</small>` : "");
+    const prep = signer || '<div class="blank-sign"></div><b>প্রস্তুতকারী / ম্যানেজার স্বাক্ষর</b>';
+    return `<div class="report-signatures"><div>${prep}</div>${showDsr ? '<div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div>' : ""}</div>`;
+  }
   function reports() {
     return `<div class="page"><div class="page-title"><h2>বিস্তারিত রিপোর্ট</h2><div class="report-actions"><button class="btn primary" id="printReport">PDF / Print</button><button class="btn" id="pngReport">PNG ছবি</button><button class="btn success" id="whatsappReport">WhatsApp</button></div></div><div class="panel report-filters"><div class="field"><label>রিপোর্টের ধরন</label><select id="reportType">${[["dsr", "DSR Daily Statement"], ["daily", "দৈনিক বিক্রয়"], ["weekly", "সাপ্তাহিক বিক্রয়"], ["monthly", "মাসিক বিক্রয়"], ["product", "পণ্যভিত্তিক বিক্রয়"], ["deposit", "নগদ জমা"], ["due", "বকেয়া রিপোর্ট"], ["stock-general", "General Stock রিপোর্ট"], ["stock-dsr", "DSR Stock রিপোর্ট"], ["stock-total", "সর্বমোট Stock রিপোর্ট"], ["expense", "খরচ রিপোর্ট"], ["profit", "লাভ-ক্ষতি রিপোর্ট"], ["salary", "বেতন রিপোর্ট"], ...(db.settings.customReports || []).map((c) => ["custom:" + c.id, c.name])].map(([v, l]) => `<option value="${v}" ${(window.rawRT || reportType) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div><div class="row"><div class="field"><label>শুরুর তারিখ</label><input type="date" id="reportFrom" value="${reportFrom}"></div><div class="field"><label>শেষ তারিখ</label><input type="date" id="reportTo" value="${reportTo}"></div></div><div class="field"><label>DSR (ঐচ্ছিক)</label><select id="reportDsr"><option value="">সব DSR</option>${Object.entries(
       db.dsrs,
@@ -1487,7 +1495,7 @@
         ),
         totalDue = Object.values(dueByDsr).reduce((a, x) => a + x.latest, 0),
         net = Math.max(0, gross - damage);
-      return `<div class="panel report-output report-detailed" id="printArea" style="--report-watermark:${db.settings.reportLogo ? `url('${db.settings.reportLogo}')` : "url('./icons/icon-512.png')"}">${repHdr()}<h3>${esc(title)}</h3><p>${esc(db.settings.reportSubtitle || "")} ${db.settings.reportSubtitle ? "· " : ""}${from} থেকে ${to}</p><div class="report-total">সর্বমোট বিক্রয়: <b>${money(gross)}</b> · Damage Amount: <b>${money(damage)}</b> · নিট বিক্রয়: <b>${money(net)}</b></div><div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>DSR</th><th>পণ্য</th><th>পূর্বের স্টক</th><th>আজকের প্রদান</th><th>সর্বমোট প্রাপ্ত</th><th>ফেরত</th><th>বিক্রি</th><th>রেট</th><th>মোট টাকা</th></tr></thead><tbody>${detail.map((r) => `<tr><td>${r.date}</td><td>${esc(r.dsr)}</td><td>${esc(r.product)}</td><td>${r.opening}</td><td>${r.issue}</td><td>${r.available}</td><td>${r.ret}</td><td>${r.sold}</td><td>${r.rate}</td><td>${r.amount}</td></tr>`).join("") || `<tr><td colspan="10">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`}</tbody></table></div><div class="report-totals-grid"><div>Damage Amount <b>${money(damage)}</b></div><div>নগদ জমা <b>${money(deposit)}</b></div><div>নিট বিক্রয় <b>${money(net)}</b></div><div>পূর্বের বকেয়া <b>${money(prevDue)}</b></div><div>আজকের বকেয়া <b>${money(todayDue)}</b></div><div>সর্বমোট বকেয়া <b>${money(totalDue)}</b></div></div><p class="muted">${esc(db.settings.reportFooterNote || "")}</p><div class="report-signatures"><div>${db.settings.signatureImage ? `<img src="${db.settings.signatureImage}" alt="Manager signature">` : ""}${db.settings.signatureName ? `<b>${esc(db.settings.signatureName)}</b>` : ""}${db.settings.signatureRole ? `<small>${esc(db.settings.signatureRole)}</small>` : ""}</div><div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div></div></div>`;
+      return `<div class="panel report-output report-detailed" id="printArea" style="--report-watermark:${db.settings.reportLogo ? `url('${db.settings.reportLogo}')` : "url('./icons/icon-512.png')"}">${repHdr()}<h3>${esc(title)}</h3><p>${esc(db.settings.reportSubtitle || "")} ${db.settings.reportSubtitle ? "· " : ""}${from} থেকে ${to}</p><div class="report-total">সর্বমোট বিক্রয়: <b>${money(gross)}</b> · Damage Amount: <b>${money(damage)}</b> · নিট বিক্রয়: <b>${money(net)}</b></div><div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>DSR</th><th>পণ্য</th><th>পূর্বের স্টক</th><th>আজকের প্রদান</th><th>সর্বমোট প্রাপ্ত</th><th>ফেরত</th><th>বিক্রি</th><th>রেট</th><th>মোট টাকা</th></tr></thead><tbody>${detail.map((r) => `<tr><td>${r.date}</td><td>${esc(r.dsr)}</td><td>${esc(r.product)}</td><td>${r.opening}</td><td>${r.issue}</td><td>${r.available}</td><td>${r.ret}</td><td>${r.sold}</td><td>${r.rate}</td><td>${r.amount}</td></tr>`).join("") || `<tr><td colspan="10">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`}</tbody></table></div><div class="report-totals-grid"><div>Damage Amount <b>${money(damage)}</b></div><div>নগদ জমা <b>${money(deposit)}</b></div><div>নিট বিক্রয় <b>${money(net)}</b></div><div>পূর্বের বকেয়া <b>${money(prevDue)}</b></div><div>আজকের বকেয়া <b>${money(todayDue)}</b></div><div>সর্বমোট বকেয়া <b>${money(totalDue)}</b></div></div><p class="muted">${esc(db.settings.reportFooterNote || "")}</p>${reportSigns(true)}</div>`;
     }
     if (
       ["stock", "stock-general", "stock-dsr", "stock-total"].includes(
@@ -1743,7 +1751,7 @@
         )
         .join("") ||
       `<tr><td colspan="${cols.length}">এই সময়সীমায় কোনো তথ্য পাওয়া যায়নি।</td></tr>`
-    }</tbody></table></div><p class="muted">${esc(db.settings.reportFooterNote || "")}</p><div class="report-signatures"><div>${db.settings.signatureImage ? `<img src="${db.settings.signatureImage}" alt="Manager signature">` : ""}${db.settings.signatureName ? `<b>${esc(db.settings.signatureName)}</b>` : ""}${db.settings.signatureRole ? `<small>${esc(db.settings.signatureRole)}</small>` : ""}</div><div><div class="blank-sign"></div><b>DSR স্বাক্ষর</b></div></div></div>`;
+    }</tbody></table></div><p class="muted">${esc(db.settings.reportFooterNote || "")}</p>${reportSigns(false)}</div>`;
   }
   function target() {
     const s = monthStats();
