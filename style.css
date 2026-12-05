@@ -2944,3 +2944,117 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .table-wrap table:not(.dsr-table) td, .table-wrap table:not(.dsr-table) th { padding: 5px 3px; overflow-wrap: anywhere; }
   .page { padding: 8px; }
 }
+
+/* ================= v13 FINAL FIXES ================= */
+/* 1. Dashboard banner: taller, aspect preserved, caption readable */
+.bn-wrap.dash-banner {
+  height: auto;
+  min-height: 168px;
+  max-height: 300px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0758dc, #0ea5e9);
+  margin: 12px 0;
+  box-shadow: 0 8px 20px rgba(9, 46, 110, 0.16);
+}
+.dash-banner .bn-slide { position: relative; display: none; }
+.dash-banner .bn-slide.on { display: block; }
+.dash-banner .bn-slide img,
+.dash-banner .bn-slide a img {
+  width: 100%;
+  height: auto;
+  max-height: 300px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+.bn-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(to top, rgba(2, 18, 52, 0.82), rgba(2, 18, 52, 0));
+}
+.bn-item img {
+  width: 100%;
+  max-height: 150px;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+  margin-bottom: 6px;
+}
+
+/* 2. Header logo can never overflow again */
+header img,
+.topbar img,
+.appbar img,
+.dash-top img,
+.brand img,
+.app-logo img {
+  width: auto;
+  height: auto;
+  max-width: 44px;
+  max-height: 44px;
+  object-fit: contain;
+}
+
+/* 3. Compact dashboard head + month selector */
+.premium-dash .dash-head { margin-bottom: 8px; gap: 8px; }
+.dash-hello h2 { font-size: 18px; line-height: 1.2; margin: 0; }
+.dash-hello small { font-size: 10px; opacity: 0.75; }
+.mon-sel { max-width: 128px; padding: 6px 8px; font-size: 12px; border-radius: 10px; }
+
+/* 4. Quick action buttons: full colourful backgrounds */
+.quick .qa {
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 11.5px;
+  min-height: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: 0 6px 14px rgba(9, 46, 110, 0.16);
+  transition: transform 0.15s ease;
+}
+.quick .qa:active { transform: scale(0.96); }
+.quick .qa span { font-size: 20px; line-height: 1; }
+.quick .qa0 { background: linear-gradient(135deg, #2563eb, #1e40af); }
+.quick .qa1 { background: linear-gradient(135deg, #10b981, #047857); }
+.quick .qa2 { background: linear-gradient(135deg, #f59e0b, #b45309); }
+.quick .qa3 { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+.quick .qa4 { background: linear-gradient(135deg, #06b6d4, #0e7490); }
+.quick .qa5 { background: linear-gradient(135deg, #ec4899, #be185d); }
+.quick .qa6 { background: linear-gradient(135deg, #6366f1, #4338ca); }
+.quick .qa7 { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+
+/* 5. Every page clears the fixed bottom navigation */
+.page { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+html, body { max-width: 100%; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* 6. Connection status */
+.conn-status {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #1e3a8a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.conn-status.ok { background: #dcfce7; color: #166534; }
+.conn-status.bad { background: #fee2e2; color: #991b1b; }
+
+/* 7. Target card compact */
+.target-card .target-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.target-card .pgp { font-style: normal; font-weight: 800; color: #0758dc; }
