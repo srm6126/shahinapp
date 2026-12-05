@@ -2630,6 +2630,9 @@ body{padding-bottom:72px}
 .v9-preview img{width:82px;height:82px;border-radius:18px;object-fit:cover;background:#fff;padding:4px;
   box-shadow:0 8px 18px rgba(10,42,107,.14)}
 .v9-preview.small img{width:66px;height:66px}
+.logo-row{display:flex;align-items:center;gap:8px}
+.logo-row input[type="file"]{flex:1 1 auto;min-width:0}
+.logo-row .btn{flex:0 0 auto;white-space:nowrap}
 .v9-link-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
   padding:12px 13px;margin:7px 0;border-radius:13px;border:1px solid var(--v9-line);
   background:#f7faff;font:inherit;text-align:left;cursor:pointer}
